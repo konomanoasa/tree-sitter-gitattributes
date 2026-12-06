@@ -10,12 +10,51 @@ x\/***/b
 ---
 
 (document
-  (attribute_rule pattern: (pattern (glob_literal) (escape) (recursive_wildcard) (path_separator) (glob_literal)) (line_ending))
-  (attribute_rule pattern: (pattern (glob_literal) (path_separator) (recursive_wildcard) (escape) (glob_literal)) (line_ending))
-  (attribute_rule pattern: (pattern (recursive_wildcard) (escape) (glob_literal)) (line_ending))
-  (attribute_rule pattern: (pattern (glob_literal) (escape) (recursive_wildcard)) (line_ending))
-  (attribute_rule pattern: (pattern (glob_literal) (escape) (recursive_wildcard) (path_separator) (glob_literal)) (line_ending))
-  (attribute_rule pattern: (pattern opening: (quote_open) (glob_literal) (escape) (recursive_wildcard) (escape) (glob_literal) closing: (quote_close))))
+  (attribute_rule
+    pattern: (pattern
+      (glob_literal)
+      (escape)
+      (recursive_wildcard)
+      (path_separator)
+      (glob_literal))
+    (line_ending))
+  (attribute_rule
+    pattern: (pattern
+      (glob_literal)
+      (path_separator)
+      (recursive_wildcard)
+      (escape)
+      (glob_literal))
+    (line_ending))
+  (attribute_rule
+    pattern: (pattern
+      (recursive_wildcard)
+      (escape)
+      (glob_literal))
+    (line_ending))
+  (attribute_rule
+    pattern: (pattern
+      (glob_literal)
+      (escape)
+      (recursive_wildcard))
+    (line_ending))
+  (attribute_rule
+    pattern: (pattern
+      (glob_literal)
+      (escape)
+      (recursive_wildcard)
+      (path_separator)
+      (glob_literal))
+    (line_ending))
+  (attribute_rule
+    pattern: (pattern
+      opening: (quote_open)
+      (glob_literal)
+      (escape)
+      (recursive_wildcard)
+      (escape)
+      (glob_literal)
+      closing: (quote_close))))
 
 ==================
 Escaped slash before a recursive wildcard
@@ -64,20 +103,6 @@ x\/**\/b
 0:3 - 0:5         recursive_wildcard `**`
 0:5 - 0:7         escape `\\/`
 0:7 - 0:8         glob_literal `b`
-
-==================
-Leading recursive wildcard before an escaped slash
-:cst
-==================
-**\/b
----
-
-0:0 - 0:5   document
-0:0 - 0:5     attribute_rule
-0:0 - 0:5       pattern: pattern
-0:0 - 0:2         recursive_wildcard `**`
-0:2 - 0:4         escape `\\/`
-0:4 - 0:5         glob_literal `b`
 
 ==================
 Escaped nonseparator does not start a component
@@ -218,24 +243,6 @@ C-quoted escaped slashes around a recursive wildcard
 0:11 - 0:12         closing: quote_close `\"`
 
 ==================
-Octal spellings preserve escaped separator boundaries
-:cst
-==================
-"x\134\057\052\052\134\057b"
----
-
-0:0  - 0:28   document
-0:0  - 0:28     attribute_rule
-0:0  - 0:28       pattern: pattern
-0:0  - 0:1          opening: quote_open `\"`
-0:1  - 0:2          glob_literal `x`
-0:2  - 0:10         escape `\\134\\057`
-0:10 - 0:18         recursive_wildcard `\\052\\052`
-0:18 - 0:26         escape `\\134\\057`
-0:26 - 0:27         glob_literal `b`
-0:27 - 0:28         closing: quote_close `\"`
-
-==================
 Three asterisks between separators span directories
 :cst
 ==================
@@ -338,6 +345,54 @@ Long asterisk run before slash is recursive
 0:3 - 0:4         path_separator `/`
 
 ==================
+Quoted slash and asterisks form recursive wildcard
+:cst
+==================
+"a\057\052\052"
+---
+
+0:0  - 0:15   document
+0:0  - 0:15     attribute_rule
+0:0  - 0:15       pattern: pattern
+0:0  - 0:1          opening: quote_open `\"`
+0:1  - 0:2          glob_literal `a`
+0:2  - 0:6          path_separator `\\057`
+0:6  - 0:14         recursive_wildcard `\\052\\052`
+0:14 - 0:15         closing: quote_close `\"`
+
+==================
+Leading recursive wildcard before an escaped slash
+:cst
+==================
+**\/b
+---
+
+0:0 - 0:5   document
+0:0 - 0:5     attribute_rule
+0:0 - 0:5       pattern: pattern
+0:0 - 0:2         recursive_wildcard `**`
+0:2 - 0:4         escape `\\/`
+0:4 - 0:5         glob_literal `b`
+
+==================
+Octal spellings preserve escaped separator boundaries
+:cst
+==================
+"x\134\057\052\052\134\057b"
+---
+
+0:0  - 0:28   document
+0:0  - 0:28     attribute_rule
+0:0  - 0:28       pattern: pattern
+0:0  - 0:1          opening: quote_open `\"`
+0:1  - 0:2          glob_literal `x`
+0:2  - 0:10         escape `\\134\\057`
+0:10 - 0:18         recursive_wildcard `\\052\\052`
+0:18 - 0:26         escape `\\134\\057`
+0:26 - 0:27         glob_literal `b`
+0:27 - 0:28         closing: quote_close `\"`
+
+==================
 Adjacent text makes double asterisk ordinary
 :cst
 ==================
@@ -363,19 +418,3 @@ Escaped slash starts a trailing recursive wildcard
 0:0 - 0:4       pattern: pattern
 0:0 - 0:2         escape `\\/`
 0:2 - 0:4         recursive_wildcard `**`
-
-==================
-Quoted slash and asterisks form recursive wildcard
-:cst
-==================
-"a\057\052\052"
----
-
-0:0  - 0:15   document
-0:0  - 0:15     attribute_rule
-0:0  - 0:15       pattern: pattern
-0:0  - 0:1          opening: quote_open `\"`
-0:1  - 0:2          glob_literal `a`
-0:2  - 0:6          path_separator `\\057`
-0:6  - 0:14         recursive_wildcard `\\052\\052`
-0:14 - 0:15         closing: quote_close `\"`

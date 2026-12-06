@@ -6,9 +6,11 @@
       "title": "Gitattributes",
       "scope": "source.gitattributes",
       "path": ".",
-      "file-types": [".gitattributes", "gitattributes"],
-      "injection-regex": "^gitattributes$",
-      "highlights": "queries/highlights.scm"
+      "file-types": [".gitattributes"],
+      "highlights": "queries/highlights.scm",
+      "external-files": [
+        "src/tokens.h"
+      ]
     }
   ],
   "metadata": {

@@ -1,64 +1,4 @@
 ==================
-Macro definition and empty value
-==================
-[attr]binary -text diff=
----
-
-(document
-  (macro_definition marker: (macro_marker) name: (attribute_name (name_text))
-    (attribute modifier: (unset_marker) name: (attribute_name (name_text)))
-    (attribute name: (attribute_name (name_text)) operator: (assignment_operator))))
-
-==================
-Quoted macro marker and name retain source spelling
-==================
-"[attr]plain" text
-"\133attr]\146oo" -diff
----
-
-(document
-  (macro_definition
-    opening: (quote_open)
-    marker: (macro_marker)
-    name: (attribute_name
-      (name_text))
-    closing: (quote_close)
-    (attribute
-      name: (attribute_name
-        (name_text)))
-    (line_ending))
-  (macro_definition
-    opening: (quote_open)
-    marker: (macro_marker)
-    name: (attribute_name
-      (quoted_escape)
-      (name_text))
-    closing: (quote_close)
-    (attribute
-      modifier: (unset_marker)
-      name: (attribute_name
-        (name_text)))))
-
-==================
-Encoded macro marker and name
-:cst
-==================
-"\133attr]\146oo" text
----
-
-0:0  - 0:22   document
-0:0  - 0:22     macro_definition
-0:0  - 0:1        opening: quote_open `\"`
-0:1  - 0:10       marker: macro_marker `\\133attr]`
-0:10 - 0:16       name: attribute_name
-0:10 - 0:14         quoted_escape `\\146`
-0:14 - 0:16         name_text `oo`
-0:16 - 0:17       closing: quote_close `\"`
-0:18 - 0:22       attribute
-0:18 - 0:22         name: attribute_name
-0:18 - 0:22           name_text `text`
-
-==================
 Macro definition
 :cst
 ==================
@@ -100,19 +40,6 @@ Quoted macro definition
 0:13 - 0:17       attribute
 0:13 - 0:17         name: attribute_name
 0:13 - 0:17           name_text `text`
-
-==================
-Macro may have no attributes
-:cst
-==================
-[attr]empty
----
-
-0:0  - 0:11   document
-0:0  - 0:11     macro_definition
-0:0  - 0:6        marker: macro_marker `[attr]`
-0:6  - 0:11       name: attribute_name
-0:6  - 0:11         name_text `empty`
 
 ==================
 Quoted macro definition and use retain separate owners
@@ -176,14 +103,89 @@ Encoded macro definition and use retain original source
 1:5  - 1:6          `\n`
 
 ==================
+Macro definition and empty value
+==================
+[attr]binary -text diff=
+---
+
+(document
+  (macro_definition
+    marker: (macro_marker)
+    name: (attribute_name
+      (name_text))
+    (attribute
+      modifier: (unset_marker)
+      name: (attribute_name
+        (name_text)))
+    (attribute
+      name: (attribute_name
+        (name_text))
+      operator: (assignment_operator))))
+
+==================
+Quoted macro marker and name retain source spelling
+==================
+"[attr]plain" text
+"\133attr]\146oo" -diff
+---
+
+(document
+  (macro_definition
+    opening: (quote_open)
+    marker: (macro_marker)
+    name: (attribute_name
+      (name_text))
+    closing: (quote_close)
+    (attribute
+      name: (attribute_name
+        (name_text)))
+    (line_ending))
+  (macro_definition
+    opening: (quote_open)
+    marker: (macro_marker)
+    name: (attribute_name
+      (quoted_escape)
+      (name_text))
+    closing: (quote_close)
+    (attribute
+      modifier: (unset_marker)
+      name: (attribute_name
+        (name_text)))))
+
+==================
+Encoded macro marker and name
+:cst
+==================
+"\133attr]\146oo" text
+---
+
+0:0  - 0:22   document
+0:0  - 0:22     macro_definition
+0:0  - 0:1        opening: quote_open `\"`
+0:1  - 0:10       marker: macro_marker `\\133attr]`
+0:10 - 0:16       name: attribute_name
+0:10 - 0:14         quoted_escape `\\146`
+0:14 - 0:16         name_text `oo`
+0:16 - 0:17       closing: quote_close `\"`
+0:18 - 0:22       attribute
+0:18 - 0:22         name: attribute_name
+0:18 - 0:22           name_text `text`
+
+==================
 Missing macro name preserves subsequent attributes
 ==================
 [attr] text
 ---
 
-(document (macro_definition marker: (macro_marker)
-  issue: (syntax_issue (invalid_syntax (missing_attribute_name)))
-  (attribute name: (attribute_name (name_text)))))
+(document
+  (macro_definition
+    marker: (macro_marker)
+    issue: (syntax_issue
+      (invalid_syntax
+        (missing_attribute_name)))
+    (attribute
+      name: (attribute_name
+        (name_text)))))
 
 ==================
 Closing the quote fixes a literal CR as an invalid name character
@@ -305,9 +307,15 @@ Final CR in an unfinished quoted macro name is independently incomplete
     marker: (macro_marker)
     name: (attribute_name
       (name_text)
-      issue: (syntax_issue (invalid_syntax (invalid_name_character)))
-      issue: (syntax_issue (incomplete_syntax (invalid_name_character))))
-    issue: (syntax_issue (incomplete_syntax (missing_quote_close)))))
+      issue: (syntax_issue
+        (invalid_syntax
+          (invalid_name_character)))
+      issue: (syntax_issue
+        (incomplete_syntax
+          (invalid_name_character))))
+    issue: (syntax_issue
+      (incomplete_syntax
+        (missing_quote_close)))))
 
 ==================
 EOF CR in an unfinished quoted macro name is incomplete
@@ -450,3 +458,16 @@ Missing macro name at EOF
 0:6 - 0:6       issue: syntax_issue
 0:6 - 0:6         incomplete_syntax
 0:6 - 0:6           missing_attribute_name
+
+==================
+Macro may have no attributes
+:cst
+==================
+[attr]empty
+---
+
+0:0  - 0:11   document
+0:0  - 0:11     macro_definition
+0:0  - 0:6        marker: macro_marker `[attr]`
+0:6  - 0:11       name: attribute_name
+0:6  - 0:11         name_text `empty`

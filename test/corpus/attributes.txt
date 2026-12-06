@@ -79,45 +79,6 @@ Four attribute forms
 0:28 - 0:30           value_text `lf`
 
 ==================
-Empty attribute values
-:cst
-==================
-a foo= bar=a=b
----
-
-0:0  - 0:14   document
-0:0  - 0:14     attribute_rule
-0:0  - 0:1        pattern: pattern
-0:0  - 0:1          glob_literal `a`
-0:2  - 0:6        attribute
-0:2  - 0:5          name: attribute_name
-0:2  - 0:5            name_text `foo`
-0:5  - 0:6          operator: assignment_operator `=`
-0:7  - 0:14       attribute
-0:7  - 0:10         name: attribute_name
-0:7  - 0:10           name_text `bar`
-0:10 - 0:11         operator: assignment_operator `=`
-0:11 - 0:14         value: attribute_value
-0:11 - 0:14           value_text `a=b`
-
-==================
-Empty quotation and value have no invented children
-:cst
-==================
-"" custom=
----
-
-0:0  - 0:10   document
-0:0  - 0:10     attribute_rule
-0:0  - 0:2        pattern: pattern
-0:0  - 0:1          opening: quote_open `\"`
-0:1  - 0:2          closing: quote_close `\"`
-0:3  - 0:10       attribute
-0:3  - 0:9          name: attribute_name
-0:3  - 0:9            name_text `custom`
-0:9  - 0:10         operator: assignment_operator `=`
-
-==================
 Attribute values have no quoting or inline comments
 :cst
 ==================
@@ -214,6 +175,45 @@ Attribute name punctuation digits and hyphens preserve the following attribute
 0:28 - 0:39           name_text `audit_probe`
 0:39 - 1:0        line_ending
 0:39 - 0:40         `\n`
+
+==================
+Empty attribute values
+:cst
+==================
+a foo= bar=a=b
+---
+
+0:0  - 0:14   document
+0:0  - 0:14     attribute_rule
+0:0  - 0:1        pattern: pattern
+0:0  - 0:1          glob_literal `a`
+0:2  - 0:6        attribute
+0:2  - 0:5          name: attribute_name
+0:2  - 0:5            name_text `foo`
+0:5  - 0:6          operator: assignment_operator `=`
+0:7  - 0:14       attribute
+0:7  - 0:10         name: attribute_name
+0:7  - 0:10           name_text `bar`
+0:10 - 0:11         operator: assignment_operator `=`
+0:11 - 0:14         value: attribute_value
+0:11 - 0:14           value_text `a=b`
+
+==================
+Empty quotation and value have no invented children
+:cst
+==================
+"" custom=
+---
+
+0:0  - 0:10   document
+0:0  - 0:10     attribute_rule
+0:0  - 0:2        pattern: pattern
+0:0  - 0:1          opening: quote_open `\"`
+0:1  - 0:2          closing: quote_close `\"`
+0:3  - 0:10       attribute
+0:3  - 0:9          name: attribute_name
+0:3  - 0:9            name_text `custom`
+0:9  - 0:10         operator: assignment_operator `=`
 
 ==================
 Negative pattern and attribute modifiers have distinct owners
@@ -597,9 +597,13 @@ Decoded replacement characters retain text and name-character issues
 
 (document
   (attribute_rule
-    pattern: (pattern (glob_literal))
+    pattern: (pattern
+      (glob_literal))
     (attribute
       name: (attribute_name
-        issue: (syntax_issue (invalid_syntax (invalid_name_character))))
+        issue: (syntax_issue
+          (invalid_syntax
+            (invalid_name_character))))
       operator: (assignment_operator)
-      value: (attribute_value (value_text)))))
+      value: (attribute_value
+        (value_text)))))

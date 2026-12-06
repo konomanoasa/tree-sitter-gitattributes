@@ -4,11 +4,21 @@ Quoted glob retains ranges in original source
 "\052/a\tb\\?.c" text
 ---
 
-(document (attribute_rule
-  pattern: (pattern opening: (quote_open)
-    (wildcard) (path_separator) (glob_literal) (quoted_escape) (glob_literal) (escape) (glob_literal)
-    closing: (quote_close))
-  (attribute name: (attribute_name (name_text)))))
+(document
+  (attribute_rule
+    pattern: (pattern
+      opening: (quote_open)
+      (wildcard)
+      (path_separator)
+      (glob_literal)
+      (quoted_escape)
+      (glob_literal)
+      (escape)
+      (glob_literal)
+      closing: (quote_close))
+    (attribute
+      name: (attribute_name
+        (name_text)))))
 
 ==================
 Quoted glob escape
@@ -132,10 +142,24 @@ next text
 ---
 
 (document
-  (attribute_rule pattern: (pattern opening: (quote_open) (glob_literal)
-    issue: (syntax_issue (invalid_syntax (invalid_quoted_escape)))
-    issue: (syntax_issue (invalid_syntax (missing_quote_close)))) (line_ending))
-  (attribute_rule pattern: (pattern (glob_literal)) (attribute name: (attribute_name (name_text))) (line_ending)))
+  (attribute_rule
+    pattern: (pattern
+      opening: (quote_open)
+      (glob_literal)
+      issue: (syntax_issue
+        (invalid_syntax
+          (invalid_quoted_escape)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_quote_close))))
+    (line_ending))
+  (attribute_rule
+    pattern: (pattern
+      (glob_literal))
+    (attribute
+      name: (attribute_name
+        (name_text)))
+    (line_ending)))
 
 ==================
 CRLF ends a quoted escape without repairing it

@@ -9,11 +9,12 @@
   (range_character)
 ] @string.special.path
 
+(value_text) @string
+
 [
   (quote_open)
   (quote_close)
-  (value_text)
-] @string
+] @punctuation.delimiter
 
 [
   (escape)
@@ -46,7 +47,7 @@
   "]"
 ] @punctuation.bracket
 
-(class_name) @type
+(class_name) @character.special
 
 (macro_marker) @keyword
 

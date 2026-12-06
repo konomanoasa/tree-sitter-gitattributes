@@ -14,6 +14,21 @@ Literal brace syntax
 0:6  - 0:10           name_text `text`
 
 ==================
+VT and FF inside an unquoted pattern remain literal
+:cst
+==================
+abc text
+---
+
+0:0  - 0:10   document
+0:0  - 0:10     attribute_rule
+0:0  - 0:5        pattern: pattern
+0:0  - 0:5          glob_literal `a\vb\fc`
+0:6  - 0:10       attribute
+0:6  - 0:10         name: attribute_name
+0:6  - 0:10           name_text `text`
+
+==================
 Escaped special markers
 :cst
 ==================
@@ -28,21 +43,6 @@ Escaped special markers
 0:4  - 0:6          escape `\\*`
 0:6  - 0:8          escape `\\?`
 0:8  - 0:10         escape `\\[`
-
-==================
-VT and FF inside an unquoted pattern remain literal
-:cst
-==================
-abc text
----
-
-0:0  - 0:10   document
-0:0  - 0:10     attribute_rule
-0:0  - 0:5        pattern: pattern
-0:0  - 0:5          glob_literal `a\vb\fc`
-0:6  - 0:10       attribute
-0:6  - 0:10         name: attribute_name
-0:6  - 0:10           name_text `text`
 
 ==================
 Negative pattern
@@ -88,9 +88,22 @@ b\
 ---
 
 (document
-  (attribute_rule pattern: (pattern (glob_literal) issue: (syntax_issue (invalid_syntax (incomplete_escape))))
-    (attribute name: (attribute_name (name_text))) (line_ending))
-  (attribute_rule pattern: (pattern (glob_literal) issue: (syntax_issue (incomplete_syntax (incomplete_escape))))))
+  (attribute_rule
+    pattern: (pattern
+      (glob_literal)
+      issue: (syntax_issue
+        (invalid_syntax
+          (incomplete_escape))))
+    (attribute
+      name: (attribute_name
+        (name_text)))
+    (line_ending))
+  (attribute_rule
+    pattern: (pattern
+      (glob_literal)
+      issue: (syntax_issue
+        (incomplete_syntax
+          (incomplete_escape))))))
 
 ==================
 Incomplete glob escape
