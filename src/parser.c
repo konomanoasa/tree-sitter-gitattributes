@@ -914,8 +914,8 @@ static const TSSymbolMetadata ts_symbol_metadata[] = {
 
 enum ts_field_identifiers {
   field_closing = 1,
-  field_issue = 2,
-  field_lower = 3,
+  field_end = 2,
+  field_issue = 3,
   field_marker = 4,
   field_modifier = 5,
   field_name = 6,
@@ -923,15 +923,15 @@ enum ts_field_identifiers {
   field_opening = 8,
   field_operator = 9,
   field_pattern = 10,
-  field_upper = 11,
+  field_start = 11,
   field_value = 12,
 };
 
 static const char * const ts_field_names[] = {
   [0] = NULL,
   [field_closing] = "closing",
+  [field_end] = "end",
   [field_issue] = "issue",
-  [field_lower] = "lower",
   [field_marker] = "marker",
   [field_modifier] = "modifier",
   [field_name] = "name",
@@ -939,7 +939,7 @@ static const char * const ts_field_names[] = {
   [field_opening] = "opening",
   [field_operator] = "operator",
   [field_pattern] = "pattern",
-  [field_upper] = "upper",
+  [field_start] = "start",
   [field_value] = "value",
 };
 
@@ -996,15 +996,15 @@ static const TSMapSlice ts_field_map_slices[PRODUCTION_ID_COUNT] = {
   [50] = {.index = 126, .length = 5},
   [51] = {.index = 131, .length = 5},
   [52] = {.index = 136, .length = 5},
-  [53] = {.index = 141, .length = 2},
-  [54] = {.index = 143, .length = 4},
-  [55] = {.index = 147, .length = 3},
-  [56] = {.index = 150, .length = 3},
-  [57] = {.index = 153, .length = 3},
-  [58] = {.index = 156, .length = 3},
-  [59] = {.index = 159, .length = 2},
-  [60] = {.index = 161, .length = 4},
-  [61] = {.index = 165, .length = 4},
+  [53] = {.index = 141, .length = 3},
+  [54] = {.index = 144, .length = 4},
+  [55] = {.index = 148, .length = 3},
+  [56] = {.index = 151, .length = 3},
+  [57] = {.index = 154, .length = 3},
+  [58] = {.index = 157, .length = 3},
+  [59] = {.index = 160, .length = 2},
+  [60] = {.index = 162, .length = 4},
+  [61] = {.index = 166, .length = 4},
 };
 
 static const TSFieldMapEntry ts_field_map_entries[] = {
@@ -1202,38 +1202,39 @@ static const TSFieldMapEntry ts_field_map_entries[] = {
     {field_marker, 2},
     {field_opening, 1},
   [141] =
-    {field_lower, 1},
-    {field_upper, 3},
-  [143] =
+    {field_end, 3},
+    {field_operator, 2},
+    {field_start, 1},
+  [144] =
     {field_issue, 0, .inherited = true},
     {field_issue, 1, .inherited = true},
     {field_name, 0, .inherited = true},
     {field_name, 1, .inherited = true},
-  [147] =
+  [148] =
     {field_modifier, 1},
     {field_name, 2},
     {field_operator, 3},
-  [150] =
+  [151] =
     {field_issue, 2},
     {field_modifier, 1},
     {field_operator, 3},
-  [153] =
+  [154] =
     {field_name, 1},
     {field_operator, 2},
     {field_value, 3},
-  [156] =
+  [157] =
     {field_issue, 1},
     {field_operator, 2},
     {field_value, 3},
-  [159] =
+  [160] =
     {field_issue, 2, .inherited = true},
     {field_name, 2, .inherited = true},
-  [161] =
+  [162] =
     {field_modifier, 1},
     {field_name, 2},
     {field_operator, 3},
     {field_value, 4},
-  [165] =
+  [166] =
     {field_issue, 2},
     {field_modifier, 1},
     {field_operator, 3},

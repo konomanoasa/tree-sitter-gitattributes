@@ -1207,19 +1207,23 @@
         },
         {
           "type": "FIELD",
-          "name": "lower",
+          "name": "start",
           "content": {
             "type": "SYMBOL",
             "name": "_endpoint"
           }
         },
         {
-          "type": "SYMBOL",
-          "name": "range_operator"
+          "type": "FIELD",
+          "name": "operator",
+          "content": {
+            "type": "SYMBOL",
+            "name": "range_operator"
+          }
         },
         {
           "type": "FIELD",
-          "name": "upper",
+          "name": "end",
           "content": {
             "type": "SYMBOL",
             "name": "_endpoint"

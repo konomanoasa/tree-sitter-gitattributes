@@ -204,7 +204,7 @@
     "type": "character_range",
     "named": true,
     "fields": {
-      "lower": {
+      "end": {
         "multiple": false,
         "required": true,
         "types": [
@@ -222,7 +222,17 @@
           }
         ]
       },
-      "upper": {
+      "operator": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "range_operator",
+            "named": true
+          }
+        ]
+      },
+      "start": {
         "multiple": false,
         "required": true,
         "types": [
@@ -240,16 +250,6 @@
           }
         ]
       }
-    },
-    "children": {
-      "multiple": false,
-      "required": true,
-      "types": [
-        {
-          "type": "range_operator",
-          "named": true
-        }
-      ]
     }
   },
   {
