@@ -312,6 +312,15 @@ const finalCaptureCases = [
     captures: [[0, 1, "string.special.path"]],
   },
   {
+    name: "NUL suffix is uncolored and the next line is highlighted",
+    source: "a b\0 *[x]=y\nc",
+    captures: [
+      [0, 1, "string.special.path"],
+      [2, 3, "attribute"],
+      [12, 13, "string.special.path"],
+    ],
+  },
+  {
     name: "invalid escape preserves the next line",
     source: "a\\\nb",
     captures: [
@@ -389,26 +398,36 @@ finalCaptureCases.push(
     ],
   },
   {
-    name: "incomplete quote keeps normal content colored",
+    name: "an unclosed quote is path text before the first attribute",
     source: '"a b',
     captures: [
-      [0, 1, "punctuation.delimiter"],
-      [1, 4, "string.special.path"],
+      [0, 2, "string.special.path"],
+      [3, 4, "attribute"],
     ],
   },
   {
-    name: "invalid quoted escape stays uncolored",
+    name: "unknown C escape retains literal quotes and a glob escape",
     source: String.raw`"a\qb" text`,
     captures: [
-      [0, 1, "punctuation.delimiter"],
-      [1, 2, "string.special.path"],
-      [4, 5, "string.special.path"],
-      [5, 6, "punctuation.delimiter"],
+      [0, 2, "string.special.path"],
+      [2, 4, "string.escape"],
+      [4, 6, "string.special.path"],
       [7, 11, "attribute"],
     ],
   },
   {
-    name: "missing separator does not widen its range",
+    name: "the ignored macro suffix is uncolored before the closing quote",
+    source: '"[attr]a b"q',
+    captures: [
+      [0, 1, "punctuation.delimiter"],
+      [1, 7, "keyword"],
+      [7, 8, "attribute"],
+      [10, 11, "punctuation.delimiter"],
+      [11, 12, "attribute"],
+    ],
+  },
+  {
+    name: "an adjacent attribute starts just after the closing quote",
     source: '"a"text',
     captures: [
       [0, 1, "punctuation.delimiter"],

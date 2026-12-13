@@ -973,7 +973,7 @@ Escaped set close
 0:5 - 0:6           closing: set_close `]`
 
 ==================
-Invalid quoted escape stays inside a class name
+Unknown C escape leaves the class name in the ordinary glob
 :cst
 ==================
 "[[:a\q:]]"
@@ -982,23 +982,20 @@ Invalid quoted escape stays inside a class name
 0:0  - 0:11   document
 0:0  - 0:11     attribute_rule
 0:0  - 0:11       pattern: pattern
-0:0  - 0:1          opening: quote_open `\"`
+0:0  - 0:1          glob_literal `\"`
 0:1  - 0:10         character_set
 0:1  - 0:2            opening: set_open `[`
 0:2  - 0:9            character_class
 0:2  - 0:3              "["
 0:3  - 0:4              ":"
-0:4  - 0:5              name: class_name `a`
-0:5  - 0:7              issue: syntax_issue
-0:5  - 0:7                invalid_syntax
-0:5  - 0:7                  invalid_quoted_escape `\\q`
+0:4  - 0:7              name: class_name `a\\q`
 0:7  - 0:8              ":"
 0:8  - 0:9              "]"
 0:9  - 0:10           closing: set_close `]`
-0:10 - 0:11         closing: quote_close `\"`
+0:10 - 0:11         glob_literal `\"`
 
 ==================
-Short octal escape stays inside a class name
+Short octal escape leaves the class name in the ordinary glob
 :cst
 ==================
 "[[:a\12:]]"
@@ -1007,20 +1004,17 @@ Short octal escape stays inside a class name
 0:0  - 0:12   document
 0:0  - 0:12     attribute_rule
 0:0  - 0:12       pattern: pattern
-0:0  - 0:1          opening: quote_open `\"`
+0:0  - 0:1          glob_literal `\"`
 0:1  - 0:11         character_set
 0:1  - 0:2            opening: set_open `[`
 0:2  - 0:10           character_class
 0:2  - 0:3              "["
 0:3  - 0:4              ":"
-0:4  - 0:5              name: class_name `a`
-0:5  - 0:8              issue: syntax_issue
-0:5  - 0:8                invalid_syntax
-0:5  - 0:8                  incomplete_quoted_escape `\\12`
+0:4  - 0:8              name: class_name `a\\12`
 0:8  - 0:9              ":"
 0:9  - 0:10             "]"
 0:10 - 0:11           closing: set_close `]`
-0:11 - 0:12         closing: quote_close `\"`
+0:11 - 0:12         glob_literal `\"`
 
 ==================
 Quoted bracket remains an escape inside an incomplete set

@@ -208,7 +208,8 @@ static void test_restored_comment_state_preserves_token_ranges(void) {
     {LINE_START, 0, 0},
     {COMMENT_START, 0, 0},
     {COMMENT_MARKER, 0, 1},
-    {COMMENT_TEXT, 1, 3},
+    {COMMENT_TEXT, 1, 2},
+    {IGNORED_TEXT, 2, 3},
     {LINE_ENDING, 3, 5},
   };
   const Scanner scanner = scan_restored_tokens(
@@ -289,8 +290,7 @@ static void test_absent_scanner_is_safe(void) {
   tree_sitter_gitattributes_external_scanner_destroy(NULL);
 }
 
-static void
-test_line_end_discards_state_after_missing_set_and_quote_close(void) {
+static void test_line_end_discards_state_after_unquoted_set_recovery(void) {
   const int32_t input[][5] =
     {{'"', '[', 'a'}, {'"', '[', 'a', '\n'}, {'"', '[', 'a', '\r', '\n'}};
   const size_t lengths[] = {3, 4, 5};
@@ -298,13 +298,12 @@ test_line_end_discards_state_after_missing_set_and_quote_close(void) {
     const struct TokenCase cases[] = {
       {LINE_START, 0, 0},
       {RULE_START, 0, 0},
-      {QUOTE_OPEN, 0, 1},
+      {GLOB_LITERAL, 0, 1},
       {GLOB_START, 1, 1},
       {SET_OPEN, 1, 2},
       {SET_ITEM_START, 2, 2},
       {SET_TEXT, 2, 3},
       {i == 0 ? INCOMPLETE_SET_CLOSE : MISSING_SET_CLOSE, 3, 3},
-      {i == 0 ? INCOMPLETE_QUOTE_CLOSE : MISSING_QUOTE_CLOSE, 3, 3},
       {PATTERN_END, 3, 3},
       {i == 0 ? END_OF_FILE : LINE_ENDING, 3, lengths[i]},
     };
@@ -331,7 +330,7 @@ static void test_blank_line_state_is_retained_until_line_ending(void) {
 }
 
 int main(void) {
-  test_line_end_discards_state_after_missing_set_and_quote_close();
+  test_line_end_discards_state_after_unquoted_set_recovery();
   test_blank_line_state_is_retained_until_line_ending();
   test_absent_scanner_is_safe();
   test_internal_lexer_accepts_eof_only_at_input_end();

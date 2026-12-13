@@ -8,29 +8,14 @@ const issueKinds = [
   ["negative_pattern", "invalid_syntax", "negative_pattern"],
   ["ended_escape", "invalid_syntax", "incomplete_escape"],
   ["incomplete_escape", "incomplete_syntax", "incomplete_escape"],
-  ["invalid_quoted_escape", "invalid_syntax", "invalid_quoted_escape"],
-  ["ended_quoted_escape", "invalid_syntax", "incomplete_quoted_escape"],
-  ["incomplete_quoted_escape", "incomplete_syntax", "incomplete_quoted_escape"],
-  ...missingKinds("quote_close"),
-  [
-    "missing_attribute_separator",
-    "invalid_syntax",
-    "missing_attribute_separator",
-  ],
   ...missingKinds("attribute_name"),
   ["invalid_name_character", "invalid_syntax", "invalid_name_character"],
-  ["incomplete_name_character", "incomplete_syntax", "invalid_name_character"],
   [
     "invalid_name_escape",
     "invalid_syntax",
     "invalid_name_character",
     "quoted_escape",
   ],
-];
-const quotedEscapeIssues = [
-  "invalid_quoted_escape",
-  "ended_quoted_escape",
-  "incomplete_quoted_escape",
 ];
 
 const issueRules = Object.fromEntries(
@@ -50,22 +35,10 @@ const issue = ($, name) =>
 const issues = ($, ...names) => names.map((name) => issue($, name));
 const missing = ($, name) =>
   choice(issue($, `missing_${name}`), issue($, `incomplete_${name}`));
-const heldPrefix = ($, ...names) =>
-  seq($._escape_prefix, choice(...issues($, ...names)));
-const quoteClose = ($) =>
-  optional(choice(field("closing", $.quote_close), missing($, "quote_close")));
 const attributeName = ($) =>
   choice(field("name", $.attribute_name), missing($, "attribute_name"));
-const globIssues = ($) => [
-  ...issues(
-    $,
-    "invalid_encoding",
-    "ended_escape",
-    "incomplete_escape",
-    ...quotedEscapeIssues,
-  ),
-  heldPrefix($, "invalid_encoding", ...quotedEscapeIssues),
-];
+const globIssues = ($) =>
+  issues($, "invalid_encoding", "ended_escape", "incomplete_escape");
 
 export default grammar({
   name: "gitattributes",
@@ -79,18 +52,14 @@ export default grammar({
     $.line_ending,
     $._layout,
     $._separator,
-    $._attribute_start,
-    $._attribute_end,
-    $._name_start,
-    $._name_end,
-    $._value_start,
-    $._value_end,
     $._pattern_end,
     $._glob_start,
     $._set_item_start,
     $.comment_marker,
     $.comment_text,
+    $.ignored_text,
     $.macro_marker,
+    $._macro_space_escape,
     $.unset_marker,
     $.unspecified_marker,
     $.assignment_operator,
@@ -98,7 +67,7 @@ export default grammar({
     $.value_text,
     $.quote_open,
     $.quote_close,
-    $._literal,
+    $.glob_literal,
     $.wildcard,
     $.recursive_wildcard,
     $.single_character,
@@ -110,7 +79,6 @@ export default grammar({
     $.set_negation,
     $.set_text,
     $.set_close,
-    $._range_start,
     $.range_character,
     $.range_operator,
     $._compound_open,
@@ -131,7 +99,17 @@ export default grammar({
         ),
       ),
     _unmatchable: () => token(seq(/[\s\S]/, /[^\s\S]/)),
-    _end: ($) => seq(optional($._layout), choice($.line_ending, $._eof)),
+    _end: ($) =>
+      seq(
+        optional($._layout),
+        optional($.ignored_suffix),
+        choice($.line_ending, $._eof),
+      ),
+    ignored_suffix: ($) =>
+      seq(
+        $.ignored_text,
+        repeat(choice($.ignored_text, issue($, "invalid_encoding"))),
+      ),
     blank_line: ($) => seq($._blank_start, $._end),
     comment: ($) =>
       seq(
@@ -148,25 +126,24 @@ export default grammar({
         $._end,
       ),
     macro_definition: ($) =>
-      seq(
-        $._macro_start,
-        optional(field("opening", $.quote_open)),
-        field("marker", $.macro_marker),
-        attributeName($),
-        quoteClose($),
-        optional($._attributes),
-        $._end,
-      ),
-    _attributes: ($) =>
-      repeat1(
+      seq($._macro_start, $._macro_name, optional($._attributes), $._end),
+    _macro_name: ($) =>
+      choice(
+        seq(field("marker", $.macro_marker), attributeName($)),
         seq(
-          choice($._separator, issue($, "missing_attribute_separator")),
-          $.attribute,
+          field("opening", $.quote_open),
+          field("marker", $.macro_marker),
+          repeat(
+            choice($._layout, alias($._macro_space_escape, $.quoted_escape)),
+          ),
+          attributeName($),
+          optional($.ignored_suffix),
+          field("closing", $.quote_close),
         ),
       ),
+    _attributes: ($) => repeat1(seq($._separator, $.attribute)),
     attribute: ($) =>
       seq(
-        $._attribute_start,
         optional(
           field("modifier", choice($.unset_marker, $.unspecified_marker)),
         ),
@@ -177,82 +154,76 @@ export default grammar({
             optional(field("value", $.attribute_value)),
           ),
         ),
-        $._attribute_end,
       ),
     attribute_name: ($) =>
-      seq(
-        $._name_start,
-        repeat1(
-          choice(
-            $.name_text,
-            $.quoted_escape,
-            ...issues(
-              $,
-              "invalid_encoding",
-              "invalid_name_character",
-              "incomplete_name_character",
-              "invalid_name_escape",
-              ...quotedEscapeIssues,
-            ),
-            heldPrefix($, "invalid_encoding"),
+      repeat1(
+        choice(
+          $.name_text,
+          $.quoted_escape,
+          ...issues(
+            $,
+            "invalid_encoding",
+            "invalid_name_character",
+            "invalid_name_escape",
           ),
         ),
-        $._name_end,
       ),
     attribute_value: ($) =>
-      seq(
-        $._value_start,
-        repeat1(choice($.value_text, issue($, "invalid_encoding"))),
-        $._value_end,
-      ),
+      repeat1(choice($.value_text, issue($, "invalid_encoding"))),
     pattern: ($) =>
       seq(
-        optional(field("opening", $.quote_open)),
-        repeat(
-          choice(
-            $.glob_literal,
-            seq(
-              $._glob_start,
-              choice(
-                $.wildcard,
-                $.recursive_wildcard,
-                $.single_character,
-                $.path_separator,
-                $.escape,
-                $.quoted_escape,
-                $.character_set,
-                issue($, "negative_pattern"),
-                ...globIssues($),
-              ),
-            ),
+        choice(
+          repeat1($._glob),
+          seq(
+            field("opening", $.quote_open),
+            repeat($._glob),
+            field("closing", $.quote_close),
           ),
         ),
-        quoteClose($),
         $._pattern_end,
       ),
-    glob_literal: ($) => $._literal,
+    _glob: ($) => choice($.glob_literal, $._glob_token, $._glob_issue),
+    _glob_token: ($) =>
+      seq(
+        $._glob_start,
+        choice(
+          $.wildcard,
+          $.recursive_wildcard,
+          $.single_character,
+          $.path_separator,
+          $.escape,
+          $.quoted_escape,
+          $._escape_prefix,
+          $.character_set,
+        ),
+      ),
+    _glob_issue: ($) =>
+      seq(
+        $._glob_start,
+        choice(issue($, "negative_pattern"), ...globIssues($)),
+      ),
     character_set: ($) =>
       seq(
         field("opening", $.set_open),
         optional(field("negation", $.set_negation)),
-        repeat(
-          seq(
-            $._set_item_start,
-            choice(
-              $.set_text,
-              $.escape,
-              $.quoted_escape,
-              $.character_range,
-              $.character_class,
-              ...globIssues($),
-            ),
-          ),
-        ),
+        repeat(choice($._set_item, $._set_issue)),
         choice(field("closing", $.set_close), missing($, "set_close")),
       ),
+    _set_item: ($) =>
+      seq(
+        $._set_item_start,
+        choice(
+          $.set_text,
+          $.escape,
+          $.quoted_escape,
+          $._escape_prefix,
+          $.character_range,
+          $.character_class,
+        ),
+      ),
+    _set_issue: ($) => seq($._set_item_start, choice(...globIssues($))),
     character_range: ($) =>
       seq(
-        $._range_start,
         field("start", $._endpoint),
         field("operator", $.range_operator),
         field("end", $._endpoint),
@@ -265,13 +236,7 @@ export default grammar({
         repeat(
           choice(
             field("name", choice($.class_name, $.quoted_escape)),
-            ...issues(
-              $,
-              "invalid_encoding",
-              "invalid_quoted_escape",
-              "ended_quoted_escape",
-            ),
-            heldPrefix($, "invalid_encoding"),
+            issue($, "invalid_encoding"),
           ),
         ),
         alias($._class_close, ":"),

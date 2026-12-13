@@ -166,13 +166,25 @@ const encodingCases = [
     ["attribute_value"],
   ],
   [
+    "consecutive decode failures within an ignored suffix",
+    Buffer.from([97, 32, 110, 0, 255, 254, 128, 0]),
+    [["invalid_syntax", "invalid_encoding", 4, 7]],
+    ["ignored_suffix"],
+  ],
+  [
+    "decode failures in a quoted macro suffix stop at the closing quote",
+    Buffer.from([34, 91, 97, 116, 116, 114, 93, 97, 32, 255, 254, 98, 34, 113]),
+    [["invalid_syntax", "invalid_encoding", 9, 11]],
+    ["ignored_suffix"],
+  ],
+  [
     "consecutive decode failures after glob escape",
     Buffer.from([92, 255, 254, 128, 98]),
     [["invalid_syntax", "invalid_encoding", 1, 4]],
     ["pattern"],
   ],
   [
-    "consecutive decode failures after C escape prefix",
+    "consecutive decode failures cancel C quoting after a backslash",
     Buffer.from([34, 92, 255, 254, 128, 98, 34]),
     [["invalid_syntax", "invalid_encoding", 2, 5]],
     ["pattern"],
@@ -184,7 +196,7 @@ const encodingCases = [
     ["character_set"],
   ],
   [
-    "consecutive decode failures after a glob escape and a C escape prefix",
+    "consecutive decode failures after three backslashes in a literal quote pattern",
     Buffer.from([34, 92, 92, 92, 255, 254, 128, 34]),
     [["invalid_syntax", "invalid_encoding", 4, 7]],
     ["pattern"],

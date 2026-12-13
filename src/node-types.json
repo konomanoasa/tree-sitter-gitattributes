@@ -93,16 +93,6 @@
     "type": "attribute_rule",
     "named": true,
     "fields": {
-      "issue": {
-        "multiple": true,
-        "required": false,
-        "types": [
-          {
-            "type": "syntax_issue",
-            "named": true
-          }
-        ]
-      },
       "pattern": {
         "multiple": false,
         "required": true,
@@ -120,6 +110,10 @@
       "types": [
         {
           "type": "attribute",
+          "named": true
+        },
+        {
+          "type": "ignored_suffix",
           "named": true
         },
         {
@@ -160,9 +154,13 @@
     "named": true,
     "fields": {},
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "ignored_suffix",
+          "named": true
+        },
         {
           "type": "line_ending",
           "named": true
@@ -352,6 +350,10 @@
           "named": true
         },
         {
+          "type": "ignored_suffix",
+          "named": true
+        },
+        {
           "type": "line_ending",
           "named": true
         }
@@ -387,9 +389,30 @@
     }
   },
   {
-    "type": "glob_literal",
+    "type": "ignored_suffix",
     "named": true,
-    "fields": {}
+    "fields": {
+      "issue": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "syntax_issue",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "ignored_text",
+          "named": true
+        }
+      ]
+    }
   },
   {
     "type": "incomplete_syntax",
@@ -404,19 +427,7 @@
           "named": true
         },
         {
-          "type": "incomplete_quoted_escape",
-          "named": true
-        },
-        {
-          "type": "invalid_name_character",
-          "named": true
-        },
-        {
           "type": "missing_attribute_name",
-          "named": true
-        },
-        {
-          "type": "missing_quote_close",
           "named": true
         },
         {
@@ -454,10 +465,6 @@
           "named": true
         },
         {
-          "type": "incomplete_quoted_escape",
-          "named": true
-        },
-        {
           "type": "invalid_encoding",
           "named": true
         },
@@ -466,19 +473,7 @@
           "named": true
         },
         {
-          "type": "invalid_quoted_escape",
-          "named": true
-        },
-        {
           "type": "missing_attribute_name",
-          "named": true
-        },
-        {
-          "type": "missing_attribute_separator",
-          "named": true
-        },
-        {
-          "type": "missing_quote_close",
           "named": true
         },
         {
@@ -507,7 +502,7 @@
         ]
       },
       "issue": {
-        "multiple": true,
+        "multiple": false,
         "required": false,
         "types": [
           {
@@ -556,7 +551,15 @@
           "named": true
         },
         {
+          "type": "ignored_suffix",
+          "named": true
+        },
+        {
           "type": "line_ending",
+          "named": true
+        },
+        {
+          "type": "quoted_escape",
           "named": true
         }
       ]
@@ -688,19 +691,19 @@
     "named": true
   },
   {
+    "type": "glob_literal",
+    "named": true
+  },
+  {
+    "type": "ignored_text",
+    "named": true
+  },
+  {
     "type": "incomplete_escape",
     "named": true
   },
   {
-    "type": "incomplete_quoted_escape",
-    "named": true
-  },
-  {
     "type": "invalid_encoding",
-    "named": true
-  },
-  {
-    "type": "invalid_quoted_escape",
     "named": true
   },
   {
@@ -713,14 +716,6 @@
   },
   {
     "type": "missing_attribute_name",
-    "named": true
-  },
-  {
-    "type": "missing_attribute_separator",
-    "named": true
-  },
-  {
-    "type": "missing_quote_close",
     "named": true
   },
   {

@@ -7,48 +7,47 @@
 
 enum { DECODE_ERROR = -1, CURSOR_END = -2, INVALID_UNIT = -3 };
 
+enum Place { INSIDE, AT_START, AFTER_NEGATION, AFTER_SLASH, SET_START };
+
+typedef struct {
+  uint32_t position, content_end, line_end;
+  uint32_t next_end, plain;
+  uint8_t kind, next, quoted, place;
+} Scanner;
+
+typedef char scanner_fits_inline_state[sizeof(Scanner) == 24 ? 1 : -1];
+
 typedef struct {
   uint32_t kind, end;
 } Item;
 
-// Class bounds include brackets; inner bounds exclude both colons.
 typedef struct {
-  uint32_t start, opening_end, closing_start, end;
-} Class;
-
-// Positions are line-relative character offsets.
-typedef struct {
-  uint32_t position, leading, line_end, content_end;
-  uint32_t token_end, name_start, name_end;
-  uint32_t next_end, prefix_end, set_end, set_close_end;
-  Class class;
-  uint32_t lower_end, range_operator_end, upper_end;
-  uint8_t kind, next, prefix_kind, lower_kind, upper_kind;
-  uint8_t quoted, component_start, after_separator;
-} Scanner;
-
-typedef char scanner_fits_buffer
-  [sizeof(Scanner) <= TREE_SITTER_SERIALIZATION_BUFFER_SIZE ? 1 : -1];
-
-typedef struct {
-  const Scanner *s;
   TSLexer *lexer;
-  uint32_t raw, limit, start, end, kind;
+  bool quoted;
+  uint32_t limit, start, end, kind;
   int32_t c;
+  uint32_t colon, close;
 } Cursor;
+
+static bool undecodable(int32_t c) {
+  return c == DECODE_ERROR || (c >= 0xd800 && c <= 0xdfff);
+}
 
 static bool whitespace(int32_t c) {
   return c == ' ' || c == '\t' || c == '\r';
 }
 
-static bool alphanumeric(int32_t c) {
-  return (c >= 'a' && c <= 'z') ||
-    (c >= 'A' && c <= 'Z') ||
-    (c >= '0' && c <= '9');
+static bool boundary(int32_t c) {
+  return c == 0 || c == '\n' || whitespace(c);
 }
 
 static bool name_character(int32_t c, bool first) {
-  return alphanumeric(c) || c == '_' || c == '.' || (!first && c == '-');
+  return (c >= 'a' && c <= 'z') ||
+    (c >= 'A' && c <= 'Z') ||
+    (c >= '0' && c <= '9') ||
+    c == '_' ||
+    c == '.' ||
+    (!first && c == '-');
 }
 
 static void advance(Scanner *s, TSLexer *lexer) {
@@ -58,6 +57,7 @@ static void advance(Scanner *s, TSLexer *lexer) {
 
 static bool emit(TSLexer *lexer, const bool *valid, enum Token token) {
   if (!valid[token]) return false;
+  if (lexer->lookahead > 0x7f) lexer->advance(lexer, false);
   lexer->result_symbol = token;
   return true;
 }
@@ -69,39 +69,36 @@ absent(TSLexer *lexer, enum Token missing, enum Token incomplete) {
 
 static bool invalid_run(Scanner *s, TSLexer *lexer, const bool *valid) {
   do advance(s, lexer);
-  while (!lexer->eof(lexer) && lexer->lookahead == DECODE_ERROR);
+  while (undecodable(lexer->lookahead));
   lexer->mark_end(lexer);
-  if (!lexer->eof(lexer)) lexer->advance(lexer, false);
   return emit(lexer, valid, INVALID_ENCODING);
-}
-
-static bool consume(
-  Scanner *s,
-  TSLexer *lexer,
-  const bool *valid,
-  enum Token token,
-  uint32_t end
-) {
-  if (token == INVALID_ENCODING) return invalid_run(s, lexer, valid);
-  while (s->position < end) advance(s, lexer);
-  lexer->mark_end(lexer);
-  return emit(lexer, valid, token);
 }
 
 static bool
 take(Scanner *s, TSLexer *lexer, const bool *valid, enum Token token) {
-  return consume(s, lexer, valid, token, s->position + 1);
+  advance(s, lexer);
+  lexer->mark_end(lexer);
+  return emit(lexer, valid, token);
 }
 
-static bool text_run(
-  Scanner *s,
-  TSLexer *lexer,
-  const bool *valid,
-  enum Token token,
-  uint32_t end
-) {
-  if (lexer->lookahead == DECODE_ERROR) return invalid_run(s, lexer, valid);
-  while (s->position < end && lexer->lookahead != DECODE_ERROR)
+static void skip_whitespace(Scanner *s, TSLexer *lexer) {
+  while (s->position < s->line_end && whitespace(lexer->lookahead))
+    advance(s, lexer);
+  lexer->mark_end(lexer);
+}
+
+static bool text_end(enum Token token, int32_t c) {
+  if (undecodable(c)) return true;
+  if (token == VALUE_TEXT) return boundary(c);
+  return c == 0 && token != IGNORED_TEXT;
+}
+
+static bool
+text_run(Scanner *s, TSLexer *lexer, const bool *valid, enum Token token) {
+  const uint32_t end = s->kind == MACRO_START && s->position <= s->content_end
+    ? s->content_end
+    : s->line_end;
+  while (s->position < end && !text_end(token, lexer->lookahead))
     advance(s, lexer);
   lexer->mark_end(lexer);
   return emit(lexer, valid, token);
@@ -109,7 +106,7 @@ static bool text_run(
 
 static void raw_step(Cursor *r) {
   r->lexer->advance(r->lexer, false);
-  r->raw++;
+  r->end++;
 }
 
 static int32_t simple_escape(int32_t c) {
@@ -136,216 +133,146 @@ static int32_t simple_escape(int32_t c) {
   }
 }
 
-static void quoted_escape(Cursor *r) {
+static int32_t quoted_escape(Cursor *r) {
+  if (r->end == r->limit) return INVALID_UNIT;
   const int32_t c = r->lexer->lookahead;
-  r->kind = QUOTED_ESCAPE;
-  if (r->raw >= r->limit) {
-    r->c = INVALID_UNIT;
-    r->kind = absent(r->lexer, ENDED_QUOTED_ESCAPE, INCOMPLETE_QUOTED_ESCAPE);
-  } else if (c == DECODE_ERROR) {
-    r->c = INVALID_UNIT;
-    r->kind = ESCAPE_PREFIX;
-  } else if (c >= '0' && c <= '3') {
-    int32_t value = 0;
-    unsigned digits = 0;
-    while (digits < 3 && r->raw < r->limit) {
-      const int32_t digit = r->lexer->lookahead;
-      if (digit < '0' || digit > '7') break;
-      value = value * 8 + digit - '0';
-      raw_step(r);
-      digits++;
-    }
-    if (digits == 3) r->c = value;
-    else {
-      r->c = INVALID_UNIT;
-      r->kind = r->raw == r->limit
-        ? absent(r->lexer, ENDED_QUOTED_ESCAPE, INCOMPLETE_QUOTED_ESCAPE)
-        : ENDED_QUOTED_ESCAPE;
-    }
-  } else {
+  raw_step(r);
+  if (c < '0' || c > '3') return simple_escape(c);
+  int32_t value = c - '0';
+  for (unsigned i = 1; i < 3; i++) {
+    const int32_t digit = r->lexer->lookahead;
+    if (r->end == r->limit || digit < '0' || digit > '7') return INVALID_UNIT;
+    value = value * 8 + digit - '0';
     raw_step(r);
-    r->c = simple_escape(c);
-    if (r->c == INVALID_UNIT) r->kind = INVALID_QUOTED_ESCAPE;
   }
+  return value;
 }
 
 static void step(Cursor *r) {
-  r->start = r->end = r->raw;
+  const uint32_t colon = r->c == ':' ? r->start : NONE;
+  r->start = r->end;
   r->kind = 0;
   r->c = CURSOR_END;
-  if (r->raw >= r->limit) return;
-  const int32_t c = r->lexer->lookahead;
+  if (r->end >= r->limit) return;
+  r->c = r->lexer->lookahead;
   raw_step(r);
-  r->c = c;
-  if (c == DECODE_ERROR) {
+  if (undecodable(r->c)) {
+    r->c = DECODE_ERROR;
     r->kind = INVALID_ENCODING;
-    while (r->raw < r->limit && r->lexer->lookahead == DECODE_ERROR)
-      raw_step(r);
-  } else if (r->s->quoted && r->start < r->s->content_end && c == '\\')
-    quoted_escape(r);
-  r->end = r->raw;
-}
-
-static uint32_t content_start(const Scanner *s) {
-  return s->leading + s->quoted;
+    while (r->end < r->limit && undecodable(r->lexer->lookahead)) raw_step(r);
+  } else if (r->c == '\\' && r->quoted) {
+    r->kind = QUOTED_ESCAPE;
+    r->c = quoted_escape(r);
+  }
+  if (r->c == ']' && r->close == NONE) {
+    r->close = r->start;
+    r->colon = colon;
+  }
 }
 
 static Cursor cursor(const Scanner *s, TSLexer *lexer, uint32_t limit) {
-  Cursor r = {.s = s, .lexer = lexer, .raw = s->position, .limit = limit};
+  Cursor r = {
+    .lexer = lexer,
+    .quoted = s->quoted && s->position < s->content_end,
+    .limit = limit,
+    .end = s->position,
+    .colon = NONE,
+    .close = NONE
+  };
   step(&r);
   return r;
 }
 
+static void include(Scanner *s, const Cursor *r) {
+  s->position = r->end;
+  r->lexer->mark_end(r->lexer);
+}
+
+static bool
+unit(Scanner *s, TSLexer *lexer, const bool *valid, enum Token token) {
+  const Cursor r = cursor(s, lexer, s->content_end);
+  include(s, &r);
+  return emit(lexer, valid, token);
+}
+
 static bool start_line(Scanner *s, TSLexer *lexer, const bool *valid) {
   if (lexer->eof(lexer)) return false;
-  memset(s, 0, sizeof(*s));
-  s->class.start = NONE;
-  s->component_start = true;
-  int32_t last = 0;
+  *s = (Scanner){.content_end = NONE, .kind = BLANK_START, .place = AT_START};
+  int32_t c = 0;
   lexer->mark_end(lexer);
-  while (!lexer->eof(lexer) && whitespace(lexer->lookahead)) {
-    last = lexer->lookahead;
-    advance(s, lexer);
-  }
-  s->leading = s->position;
-  s->kind = lexer->lookahead == '#' ? COMMENT_START : RULE_START;
-  s->quoted = lexer->lookahead == '"';
-  const uint32_t start = content_start(s);
-  s->content_end = NONE;
-  bool escaped = false;
   while (!lexer->eof(lexer) && lexer->lookahead != '\n') {
-    const int32_t c = lexer->lookahead;
-    if (s->position >= start && s->content_end == NONE) {
-      if (s->quoted) {
-        if (c == '"' && !escaped) s->content_end = s->position;
-        escaped = c == '\\' && !escaped;
-      } else if (whitespace(c)) s->content_end = s->position;
+    c = lexer->lookahead;
+    if (s->content_end == NONE) {
+      if (c == 0 || (s->kind != BLANK_START && whitespace(c)))
+        s->content_end = s->position;
+      else if (s->kind == BLANK_START && !whitespace(c))
+        s->kind = c == '#' ? COMMENT_START : RULE_START;
     }
-    last = c;
     advance(s, lexer);
   }
   s->line_end = s->position;
-  if (last == '\r' && lexer->lookahead == '\n') s->line_end--;
-  if (s->leading > s->line_end) s->leading = s->line_end;
-  if (s->content_end == NONE) s->content_end = s->line_end;
-  if (s->leading >= s->line_end) s->kind = BLANK_START;
+  if (c == '\r' && !lexer->eof(lexer)) s->line_end--;
+  if (s->content_end > s->line_end) s->content_end = s->line_end;
   s->position = 0;
   return emit(lexer, valid, LINE_START);
 }
 
-static bool start_content(Scanner *s, TSLexer *lexer, const bool *valid) {
-  while (s->position < s->leading) advance(s, lexer);
-  lexer->mark_end(lexer);
-  if (s->kind == RULE_START) {
-    // QUOTE_OPEN consumes this lookahead quote later.
-    if (s->quoted) lexer->advance(lexer, false);
-    Cursor r = {
-      .s = s,
-      .lexer = lexer,
-      .raw = content_start(s),
-      .limit = s->content_end
-    };
-    static const char marker[] = "[attr]";
-    bool macro = true;
-    for (unsigned i = 0; i < sizeof(marker) - 1; i++) {
-      step(&r);
-      if (r.c != marker[i]) {
-        macro = false;
-        break;
-      }
-    }
-    if (macro) {
-      s->kind = MACRO_START;
-      s->name_start = r.end;
-      s->name_end = s->content_end;
-    }
+static uint32_t macro_marker(Cursor *r) {
+  static const char marker[] = "[attr]";
+  for (unsigned i = 0; i < sizeof(marker) - 1; i++) {
+    step(r);
+    if (r->c != marker[i]) return NONE;
   }
+  return r->end;
+}
+
+static void first_token(Scanner *s, TSLexer *lexer) {
+  const bool quoted = lexer->lookahead == '"';
+  if (quoted) lexer->advance(lexer, false);
+  Cursor r = {
+    .lexer = lexer,
+    .quoted = quoted,
+    .limit = quoted ? s->line_end : s->content_end,
+    .end = s->position + quoted
+  };
+  const uint32_t marker = macro_marker(&r);
+  if (quoted) {
+    while (
+      r.c != CURSOR_END &&
+      r.c != INVALID_UNIT &&
+      (r.kind || (r.c != '"' && r.c != 0))
+    )
+      step(&r);
+    if (r.c != '"') return;
+    s->quoted = true;
+    s->content_end = r.start;
+  }
+  if (marker < s->content_end) {
+    s->kind = MACRO_START;
+    s->next = MACRO_MARKER;
+    s->next_end = marker;
+  }
+}
+
+static bool start_content(Scanner *s, TSLexer *lexer, const bool *valid) {
+  skip_whitespace(s, lexer);
+  if (s->kind == RULE_START) first_token(s, lexer);
   return emit(lexer, valid, (enum Token)s->kind);
 }
 
-static void skip_escaped(Cursor *r, Cursor *last, uint32_t *candidate) {
-  *last = *r;
-  if (r->c == ']') *candidate = NONE;
+static Item escape(Cursor *r) {
+  const uint32_t end = r->end;
   step(r);
-}
-
-static bool next_class(Cursor *r, bool lower, Class *class) {
-  Class a = {NONE, 0, 0, 0};
-  Cursor last = *r;
-  while (r->c != CURSOR_END) {
-    const int32_t here = r->c;
-    if (here == ']') {
-      if (a.start == NONE || last.c != ':' || last.end == a.opening_end)
-        return false;
-      a.closing_start = last.start;
-      a.end = r->end;
-      step(r);
-      *class = a;
-      return true;
-    }
-    last = *r;
-    step(r);
-    if (here == '\\') {
-      lower = r->c >= 0;
-      if (r->c != CURSOR_END) skip_escaped(r, &last, &a.start);
-      continue;
-    }
-    if (here == '-' && lower && r->c != CURSOR_END && r->c != ']') {
-      const int32_t upper = r->c;
-      skip_escaped(r, &last, &a.start);
-      if (upper == '\\' && r->c != CURSOR_END) skip_escaped(r, &last, &a.start);
-      lower = false;
-      continue;
-    }
-    lower = here >= 0;
-    if (a.start == NONE && here == '[' && r->c == ':') {
-      a.start = last.start;
-      a.opening_end = r->end;
-    }
-  }
-  return false;
-}
-
-static void find_set(Scanner *s, Cursor *r) {
-  s->set_end = s->set_close_end = s->content_end;
-  s->class.start = NONE;
-  if (r->c == '!' || r->c == '^') step(r);
-  bool lower = r->c == ']';
-  if (lower) step(r);
-  Class class;
-  while (next_class(r, lower, &class)) {
-    lower = false;
-    if (s->class.start == NONE) s->class = class;
-  }
-  if (r->c == ']') {
-    s->set_end = r->start;
-    s->set_close_end = r->end;
-  }
+  if (r->c == CURSOR_END)
+    return (Item){absent(r->lexer, ENDED_ESCAPE, INCOMPLETE_ESCAPE), end};
+  if (r->c < 0) return (Item){ESCAPE_PREFIX, end};
+  return (Item){ESCAPE, r->end};
 }
 
 static Item item(Cursor *r) {
-  Item a = {SET_TEXT, 0};
-  const int32_t c = r->c;
-  const uint32_t end = r->end;
-  if (c == '[' && r->start == r->s->class.start) {
-    a = (Item){CLASS_OPEN, r->s->class.end};
-    while (r->c != CURSOR_END && r->start < a.end) step(r);
-    return a;
-  }
-  if (r->kind) a.kind = r->kind;
+  Item a = {r->kind ? r->kind : SET_TEXT, r->end};
+  if (r->c == '\\') a = escape(r);
   step(r);
-  if (c == '\\') {
-    if (r->c == CURSOR_END)
-      a.kind = absent(r->lexer, ENDED_ESCAPE, INCOMPLETE_ESCAPE);
-    else if (r->c < 0) a.kind = ESCAPE_PREFIX;
-    else {
-      a.kind = ESCAPE;
-      a.end = r->end;
-      step(r);
-      return a;
-    }
-  }
-  a.end = end;
   return a;
 }
 
@@ -359,187 +286,148 @@ static bool literal_boundary(const Cursor *r) {
   return c == '\\' || c == '*' || c == '?' || c == '/' || c == '[';
 }
 
-static void hold_prefix(Scanner *s, Cursor *r, uint32_t prefix_end) {
-  s->next = ESCAPE_PREFIX;
-  s->prefix_end = prefix_end;
-  s->prefix_kind = r->kind;
-  if (r->kind == ESCAPE_PREFIX) {
-    s->prefix_end = r->end;
-    s->prefix_kind = INVALID_ENCODING;
-    step(r);
-  }
-  s->next_end = r->end;
-}
-
 static bool prepare_glob(Scanner *s, TSLexer *lexer, const bool *valid) {
   Cursor r = cursor(s, lexer, s->content_end);
-  bool separator = r.c == '/';
-  const uint32_t start = s->position;
+  enum Place place = INSIDE;
   s->next_end = r.end;
-  if (r.c < 0) {
-    if (r.kind == ESCAPE_PREFIX) hold_prefix(s, &r, r.end);
-    else s->next = r.kind;
-  } else if (r.c == '!' && start == content_start(s))
+  if (r.c < 0) s->next = r.kind;
+  else if (r.c == '!' && s->place == AT_START) {
     s->next = NEGATIVE_PATTERN;
-  else if (r.c == '?') s->next = SINGLE_CHARACTER;
-  else if (r.c == '/') s->next = PATH_SEPARATOR;
-  else if (r.c == '\\') {
-    step(&r);
-    if (r.c == CURSOR_END)
-      s->next = absent(lexer, ENDED_ESCAPE, INCOMPLETE_ESCAPE);
-    else if (r.c < 0) hold_prefix(s, &r, s->next_end);
-    else {
-      s->next = ESCAPE;
-      s->next_end = r.end;
-      separator = r.c == '/';
-    }
+    place = AFTER_NEGATION;
+  } else if (r.c == '?') s->next = SINGLE_CHARACTER;
+  else if (r.c == '/') {
+    s->next = PATH_SEPARATOR;
+    place = AFTER_SLASH;
+  } else if (r.c == '\\') {
+    const Item a = escape(&r);
+    s->next = a.kind;
+    s->next_end = a.end;
+    if (r.c == '/') place = AFTER_SLASH;
   } else if (r.c == '*') {
-    unsigned count = 0;
-    while (r.c == '*') {
-      count++;
-      s->next_end = r.end;
-      step(&r);
-    }
-    const bool multiple = count >= 2 && s->component_start;
-    const bool tail = r.c == CURSOR_END && s->after_separator;
+    step(&r);
+    const bool multiple = r.c == '*';
+    while (r.c == '*') step(&r);
+    s->next_end = r.start;
+    const bool tail = r.c == CURSOR_END && s->place == AFTER_SLASH;
     if (r.c == '\\') step(&r);
-    const bool slash = r.c == '/';
-    s->next = multiple && (slash || tail) ? RECURSIVE_WILDCARD : WILDCARD;
-  } else if (r.kind == QUOTED_ESCAPE && r.c != '[') s->next = QUOTED_ESCAPE;
-  else if (r.c == '[') {
+    const bool component = s->place != INSIDE && (r.c == '/' || tail);
+    s->next = multiple && component ? RECURSIVE_WILDCARD : WILDCARD;
+  } else if (r.c == '[') {
     s->next = SET_OPEN;
-    step(&r);
-    find_set(s, &r);
-  } else {
-    uint32_t end = r.end;
-    lexer->mark_end(lexer);
-    step(&r);
-    while (!literal_boundary(&r)) {
-      end = r.end;
-      lexer->mark_end(lexer);
+    place = SET_START;
+  } else if (r.kind == QUOTED_ESCAPE) s->next = QUOTED_ESCAPE;
+  else {
+    do {
+      include(s, &r);
       step(&r);
-    }
-    s->position = end;
-    s->component_start = false;
-    return emit(lexer, valid, LITERAL);
+    } while (!literal_boundary(&r));
+    s->place = INSIDE;
+    return emit(lexer, valid, GLOB_LITERAL);
   }
-  s->component_start = separator || s->next == NEGATIVE_PATTERN;
-  if (separator) s->after_separator = true;
+  s->place = place;
   return emit(lexer, valid, GLOB_START);
 }
 
-static bool prepare_set(Scanner *s, TSLexer *lexer, const bool *valid) {
-  Cursor r = cursor(s, lexer, s->set_end);
+static bool set_ends(const Cursor *r) {
+  return r->c == CURSOR_END || r->c == ']';
+}
+
+static bool set_piece(Scanner *s, TSLexer *lexer, const bool *valid) {
+  Cursor r = cursor(s, lexer, s->content_end);
   const uint32_t start = s->position;
+  uint32_t class = NONE;
+  uint32_t opening = NONE;
+  if (r.c == CURSOR_END)
+    return emit(
+      lexer,
+      valid,
+      absent(lexer, MISSING_SET_CLOSE, INCOMPLETE_SET_CLOSE)
+    );
+  if (r.c == ']' && s->place != SET_START) {
+    include(s, &r);
+    return emit(lexer, valid, SET_CLOSE);
+  }
   if (valid[SET_NEGATION] && (r.c == '!' || r.c == '^')) {
-    s->position = r.end;
-    lexer->mark_end(lexer);
+    include(s, &r);
     return emit(lexer, valid, SET_NEGATION);
   }
+  s->place = INSIDE;
   s->next = SET_TEXT;
   s->next_end = start;
-  Item current = item(&r);
-  for (;;) {
-    if (endpoint(current) && r.c == '-' && r.end < s->set_end) {
-      const uint32_t operator_end = r.end;
-      const bool plain_operator = r.kind != QUOTED_ESCAPE;
+  do {
+    const uint32_t here = r.start;
+    const bool bracket = r.c == '[' && here >= s->plain;
+    const Item current = item(&r);
+    if (bracket && class == NONE && r.c == ':') {
+      class = here;
+      opening = r.start;
+      r.close = NONE;
+    }
+    uint32_t end = current.end;
+    bool last = false;
+    if (endpoint(current) && r.c == '-') {
+      if (r.kind != QUOTED_ESCAPE) end = r.end;
+      last = true;
       step(&r);
-      const Item upper = item(&r);
-      if (endpoint(upper)) {
-        if (s->next_end == start) {
-          s->next = RANGE_START;
-          s->lower_kind = current.kind;
-          s->lower_end = current.end;
-          s->range_operator_end = operator_end;
-          s->upper_kind = upper.kind;
-          s->upper_end = upper.end;
-        }
+      if (!set_ends(&r) && endpoint(item(&r))) {
+        if (here == start) s->next = RANGE_CHARACTER;
         break;
-      }
-      if (current.kind == SET_TEXT) {
-        if (!plain_operator) {
-          s->next_end = current.end;
-          break;
-        }
-        s->next_end = operator_end;
-        current = upper;
-        continue;
       }
     }
     if (current.kind != SET_TEXT) {
-      if (s->next_end == start) {
-        s->next = current.kind;
-        s->next_end = current.end;
-        if (current.kind == ESCAPE_PREFIX) hold_prefix(s, &r, current.end);
-      }
-      break;
+      if (here != start) break;
+      s->next = current.kind;
+      end = current.end;
+      last = true;
     }
-    s->next_end = current.end;
-    if (r.c == CURSOR_END) break;
-    current = item(&r);
+    s->next_end = end;
+    if (last) break;
+  } while (!set_ends(&r));
+  if (class != NONE) {
+    while (r.close == NONE && r.c != CURSOR_END) step(&r);
+    if (r.colon == NONE || r.colon == opening) s->plain = r.close;
+    else if (class != start) s->next_end = class;
+    else {
+      s->next = CLASS_OPEN;
+      s->next_end = r.colon;
+    }
   }
   return emit(lexer, valid, SET_ITEM_START);
 }
 
-static bool class_delimiter(
-  Scanner *s,
-  TSLexer *lexer,
-  const bool *valid,
-  enum Token token
-) {
-  Cursor r = cursor(s, lexer, s->class.end);
-  s->position = r.end;
-  lexer->mark_end(lexer);
-  return emit(lexer, valid, token);
-}
-
 static bool class_piece(Scanner *s, TSLexer *lexer, const bool *valid) {
-  if (s->position < s->class.opening_end)
-    return consume(s, lexer, valid, CLASS_OPEN, s->class.opening_end);
-  if (s->position == s->class.closing_start)
-    return class_delimiter(s, lexer, valid, CLASS_CLOSE);
-  if (s->position > s->class.closing_start) {
-    while (s->position < s->class.end) advance(s, lexer);
-    lexer->mark_end(lexer);
-    Cursor r = cursor(s, lexer, s->set_end);
-    if (!next_class(&r, false, &s->class)) s->class.start = NONE;
-    return emit(lexer, valid, COMPOUND_CLOSE);
-  }
-  if (lexer->lookahead == DECODE_ERROR) return invalid_run(s, lexer, valid);
-  Cursor r = cursor(s, lexer, s->class.closing_start);
+  if (valid[COMPOUND_OPEN]) return unit(s, lexer, valid, COMPOUND_OPEN);
+  if (valid[CLASS_OPEN]) return unit(s, lexer, valid, CLASS_OPEN);
+  if (s->position == s->next_end) return unit(s, lexer, valid, CLASS_CLOSE);
+  if (s->position > s->next_end) return unit(s, lexer, valid, COMPOUND_CLOSE);
+  Cursor r = cursor(s, lexer, s->next_end);
   const enum Token token = r.kind ? (enum Token)r.kind : CLASS_NAME;
-  uint32_t end = r.end;
-  lexer->mark_end(lexer);
-  if (token == CLASS_NAME) {
+  do {
+    include(s, &r);
     step(&r);
-    while (r.c >= 0 && !r.kind) {
-      end = r.end;
-      lexer->mark_end(lexer);
-      step(&r);
-    }
-  }
-  s->position = end;
+  } while (token == CLASS_NAME && r.c >= 0 && !r.kind);
   return emit(lexer, valid, token);
 }
 
-static bool range_piece(Scanner *s, TSLexer *lexer, const bool *valid) {
-  if (s->position == s->lower_end)
-    return consume(s, lexer, valid, RANGE_OPERATOR, s->range_operator_end);
-  const bool lower = s->position < s->lower_end;
-  const enum Token kind = (enum Token)(lower ? s->lower_kind : s->upper_kind);
-  return consume(
-    s,
-    lexer,
-    valid,
-    kind == SET_TEXT ? RANGE_CHARACTER : kind,
-    lower ? s->lower_end : s->upper_end
-  );
+static bool endpoint_piece(Scanner *s, TSLexer *lexer, const bool *valid) {
+  Cursor r = cursor(s, lexer, s->content_end);
+  enum Token token = r.kind ? QUOTED_ESCAPE : RANGE_CHARACTER;
+  if (r.c == '\\') {
+    token = ESCAPE;
+    step(&r);
+  }
+  include(s, &r);
+  return emit(lexer, valid, token);
+}
+
+static bool name_end(const Scanner *s, uint32_t position, int32_t c) {
+  return position == s->content_end ||
+    (position > s->content_end && c == '=') ||
+    boundary(c);
 }
 
 static enum Token name_token(const Cursor *r, bool first) {
   if (r->c < 0) return (enum Token)r->kind;
-  if (!r->kind && r->c == '\r' && r->lexer->eof(r->lexer))
-    return INCOMPLETE_NAME_CHARACTER;
   if (!name_character(r->c, first))
     return r->kind == QUOTED_ESCAPE ? INVALID_NAME_ESCAPE
                                     : INVALID_NAME_CHARACTER;
@@ -547,51 +435,34 @@ static enum Token name_token(const Cursor *r, bool first) {
 }
 
 static bool name_piece(Scanner *s, TSLexer *lexer, const bool *valid) {
-  if (lexer->lookahead == DECODE_ERROR) return invalid_run(s, lexer, valid);
-  Cursor r = cursor(s, lexer, s->name_end);
-  if (r.kind == ESCAPE_PREFIX) s->next = INVALID_ENCODING;
-  const enum Token token = name_token(&r, s->position == s->name_start);
-  uint32_t end = r.end;
-  lexer->mark_end(lexer);
-  if (token == NAME_TEXT || token == INVALID_NAME_CHARACTER) {
-    step(&r);
-    while (name_token(&r, false) == token) {
-      end = r.end;
-      lexer->mark_end(lexer);
-      step(&r);
-    }
+  const bool macro = s->position < s->content_end;
+  Cursor r = cursor(s, lexer, macro ? s->content_end : s->line_end);
+  const bool first = valid[MISSING_ATTRIBUTE_NAME];
+  if (macro && boundary(r.c)) {
+    if (first && r.c == 0) return emit(lexer, valid, MISSING_ATTRIBUTE_NAME);
+    include(s, &r);
+    if (first) return emit(lexer, valid, r.kind ? MACRO_SPACE_ESCAPE : LAYOUT);
+    return text_run(s, lexer, valid, IGNORED_TEXT);
   }
-  s->position = end;
+  const enum Token token = name_token(&r, first);
+  do {
+    include(s, &r);
+    step(&r);
+  } while (
+    (token == NAME_TEXT || token == INVALID_NAME_CHARACTER) &&
+    !name_end(s, r.start, r.c) &&
+    name_token(&r, false) == token
+  );
   return emit(lexer, valid, token);
 }
 
-static bool prepare_attribute(Scanner *s, TSLexer *lexer, const bool *valid) {
-  Cursor r = cursor(s, lexer, s->line_end);
-  const bool modified = r.c == '-' || r.c == '!';
-  s->name_start = s->position + (modified ? 1 : 0);
-  s->name_end = NONE;
-  while (r.c != CURSOR_END && !whitespace(r.c)) {
-    if (r.c == '=' && s->name_end == NONE) s->name_end = r.start;
-    step(&r);
-  }
-  s->token_end = r.start;
-  if (s->name_end == NONE) s->name_end = r.start;
-  return emit(lexer, valid, ATTRIBUTE_START);
-}
-
 static bool end_line(Scanner *s, TSLexer *lexer, const bool *valid) {
-  enum Token token = END_OF_FILE;
-  if (!lexer->eof(lexer)) {
-    if (!valid[LINE_ENDING]) return false;
-    if (lexer->lookahead == '\r') advance(s, lexer);
-    if (lexer->lookahead != '\n') return false;
-    advance(s, lexer);
-    token = LINE_ENDING;
-  }
+  const bool eof = lexer->eof(lexer);
+  if (lexer->lookahead == '\r') advance(s, lexer);
+  if (!eof) advance(s, lexer);
   lexer->mark_end(lexer);
-  if (!emit(lexer, valid, token)) return false;
   *s = (Scanner){0};
-  return true;
+  return emit(lexer, valid, eof ? END_OF_FILE : LINE_ENDING);
 }
 
 static bool scan(Scanner *s, TSLexer *lexer, const bool *valid) {
@@ -605,107 +476,65 @@ static bool scan(Scanner *s, TSLexer *lexer, const bool *valid) {
   )
     return start_content(s, lexer, valid);
   lexer->mark_end(lexer);
+  const int32_t c = lexer->lookahead;
+  if (valid[INVALID_ENCODING] && undecodable(c))
+    return invalid_run(s, lexer, valid);
+  if (valid[RANGE_OPERATOR] && s->next == RANGE_CHARACTER)
+    return unit(s, lexer, valid, RANGE_OPERATOR);
   if (
-    (valid[SET_CLOSE] ||
-      valid[MISSING_SET_CLOSE] ||
-      valid[INCOMPLETE_SET_CLOSE]) &&
-    s->position == s->set_end
-  ) {
-    if (s->set_close_end > s->set_end)
-      return consume(s, lexer, valid, SET_CLOSE, s->set_close_end);
-    return emit(
-      lexer,
-      valid,
-      absent(lexer, MISSING_SET_CLOSE, INCOMPLETE_SET_CLOSE)
-    );
-  }
-  if (valid[ATTRIBUTE_START]) return prepare_attribute(s, lexer, valid);
-  if (valid[ATTRIBUTE_END] && s->position == s->token_end)
-    return emit(lexer, valid, ATTRIBUTE_END);
-  const bool at_name =
-    s->position == s->name_start && s->position < s->name_end;
-  if (valid[NAME_START] && at_name) return emit(lexer, valid, NAME_START);
-  if (valid[NAME_END] && s->position == s->name_end)
-    return emit(lexer, valid, NAME_END);
-  if (valid[VALUE_START] && s->position < s->token_end)
-    return emit(lexer, valid, VALUE_START);
-  if (valid[VALUE_END] && s->position == s->token_end)
-    return emit(lexer, valid, VALUE_END);
-  if (
-    (valid[MISSING_ATTRIBUTE_NAME] || valid[INCOMPLETE_ATTRIBUTE_NAME]) &&
-    s->position == s->name_end
+    valid[SET_ITEM_START] ||
+    valid[SET_NEGATION] ||
+    valid[SET_CLOSE] ||
+    valid[MISSING_SET_CLOSE] ||
+    valid[INCOMPLETE_SET_CLOSE]
   )
+    return set_piece(s, lexer, valid);
+  if (valid[UNSET_MARKER] && c == '-')
+    return take(s, lexer, valid, UNSET_MARKER);
+  if (valid[UNSPECIFIED_MARKER] && c == '!')
+    return take(s, lexer, valid, UNSPECIFIED_MARKER);
+  if (
+    valid[NAME_TEXT] &&
+    (s->position < s->content_end || !name_end(s, s->position, c))
+  )
+    return name_piece(s, lexer, valid);
+  if (valid[MISSING_ATTRIBUTE_NAME])
     return emit(
       lexer,
       valid,
       absent(lexer, MISSING_ATTRIBUTE_NAME, INCOMPLETE_ATTRIBUTE_NAME)
     );
-  if (
-    (valid[UNSET_MARKER] || valid[UNSPECIFIED_MARKER]) &&
-    s->position < s->name_start
-  )
-    return take(
-      s,
-      lexer,
-      valid,
-      lexer->lookahead == '-' ? UNSET_MARKER : UNSPECIFIED_MARKER
-    );
-  if (valid[NAME_TEXT]) return name_piece(s, lexer, valid);
-  if (valid[VALUE_TEXT])
-    return text_run(s, lexer, valid, VALUE_TEXT, s->token_end);
-  if (valid[ASSIGNMENT_OPERATOR] && lexer->lookahead == '=')
+  if (valid[ASSIGNMENT_OPERATOR] && c == '=')
     return take(s, lexer, valid, ASSIGNMENT_OPERATOR);
+  if (valid[VALUE_TEXT] && !boundary(c))
+    return text_run(s, lexer, valid, VALUE_TEXT);
+  if (valid[QUOTE_OPEN] && s->quoted) return take(s, lexer, valid, QUOTE_OPEN);
+  if (valid[QUOTE_CLOSE] && s->position == s->content_end)
+    return take(s, lexer, valid, QUOTE_CLOSE);
   if (
-    (valid[QUOTE_CLOSE] ||
-      valid[MISSING_QUOTE_CLOSE] ||
-      valid[INCOMPLETE_QUOTE_CLOSE]) &&
-    s->quoted &&
-    s->position == s->content_end
-  ) {
-    if (s->content_end < s->line_end) return take(s, lexer, valid, QUOTE_CLOSE);
-    return emit(
-      lexer,
-      valid,
-      absent(lexer, MISSING_QUOTE_CLOSE, INCOMPLETE_QUOTE_CLOSE)
-    );
-  }
+    valid[IGNORED_TEXT] &&
+    s->kind == MACRO_START &&
+    s->position < s->content_end
+  )
+    return text_run(s, lexer, valid, IGNORED_TEXT);
   if (valid[PATTERN_END] && s->position >= s->content_end)
     return emit(lexer, valid, PATTERN_END);
-  if (s->position >= s->line_end) return end_line(s, lexer, valid);
-  if (s->kind == COMMENT_START) {
-    if (s->position == s->leading) return take(s, lexer, valid, COMMENT_MARKER);
-    return text_run(s, lexer, valid, COMMENT_TEXT, s->line_end);
-  }
-  if (valid[QUOTE_OPEN] && s->quoted && s->position == s->leading)
-    return take(s, lexer, valid, QUOTE_OPEN);
-  if (valid[MACRO_MARKER])
-    return consume(s, lexer, valid, MACRO_MARKER, s->name_start);
+  if (s->position == s->line_end) return end_line(s, lexer, valid);
+  if (c == 0) s->kind = IGNORED_TEXT;
+  if (s->kind == IGNORED_TEXT) return text_run(s, lexer, valid, IGNORED_TEXT);
+  if (valid[COMMENT_MARKER]) return take(s, lexer, valid, COMMENT_MARKER);
+  if (valid[COMMENT_TEXT]) return text_run(s, lexer, valid, COMMENT_TEXT);
   if (valid[SEPARATOR] || valid[LAYOUT]) {
-    if (!whitespace(lexer->lookahead))
-      return emit(lexer, valid, MISSING_ATTRIBUTE_SEPARATOR);
-    while (s->position < s->line_end && whitespace(lexer->lookahead))
-      advance(s, lexer);
-    lexer->mark_end(lexer);
-    return emit(lexer, valid, s->position < s->line_end ? SEPARATOR : LAYOUT);
+    skip_whitespace(s, lexer);
+    return emit(lexer, valid, boundary(lexer->lookahead) ? LAYOUT : SEPARATOR);
   }
-  if (valid[GLOB_START]) return prepare_glob(s, lexer, valid);
-  if (valid[SET_ITEM_START] || valid[SET_NEGATION])
-    return prepare_set(s, lexer, valid);
-  if (s->class.start < s->position && s->position < s->class.end)
-    return class_piece(s, lexer, valid);
-  if (s->next == RANGE_START) {
-    s->next = RANGE_CHARACTER;
-    return emit(lexer, valid, RANGE_START);
-  }
-  if (s->upper_end > s->position) return range_piece(s, lexer, valid);
-  const enum Token token = (enum Token)s->next;
-  if (token == CLASS_OPEN)
-    return class_delimiter(s, lexer, valid, COMPOUND_OPEN);
-  if (token == ESCAPE_PREFIX) {
-    s->next = s->prefix_kind;
-    return consume(s, lexer, valid, token, s->prefix_end);
-  }
-  return consume(s, lexer, valid, token, s->next_end);
+  if (valid[GLOB_START] || valid[GLOB_LITERAL])
+    return prepare_glob(s, lexer, valid);
+  if (s->next == CLASS_OPEN) return class_piece(s, lexer, valid);
+  if (s->next == RANGE_CHARACTER) return endpoint_piece(s, lexer, valid);
+  while (s->position < s->next_end) advance(s, lexer);
+  lexer->mark_end(lexer);
+  return emit(lexer, valid, (enum Token)s->next);
 }
 
 void *tree_sitter_gitattributes_external_scanner_create(void) {

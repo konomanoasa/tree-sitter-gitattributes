@@ -6,7 +6,7 @@ import {
   parse,
 } from "./support/parser.js";
 
-// Replay edit prefixes because the CLI returns only the final CST.
+// The CLI returns only the final CST.
 function assertEditHistory({ source, edits }) {
   for (let count = 1; count <= edits.length; count++) {
     const history = edits.slice(0, count);
@@ -24,6 +24,15 @@ const editCases = [
     name: "repair a decode failure",
     source: Buffer.from([97, 255, 98]),
     edits: [{ byte: 1, deleteBytes: 1, insert: "é" }],
+  },
+  {
+    name: "extend the content before a NUL and then remove the NUL",
+    source: '"a\0b" c\nd e',
+    edits: [
+      { byte: 2, deleteBytes: 0, insert: '" ' },
+      { byte: 2, deleteBytes: 2, insert: "" },
+      { byte: 2, deleteBytes: 1, insert: "" },
+    ],
   },
   {
     name: "insert BOM at the start",
@@ -61,7 +70,7 @@ const editCases = [
     edits: [{ byte: 9, deleteBytes: 1, insert: "]" }],
   },
   {
-    name: "remove a quoted macro closing quote and retain its name owner",
+    name: "removing the closing quote turns a macro into an ordinary glob",
     source: '"[attr]foo" text',
     edits: [{ byte: 10, deleteBytes: 1, insert: "" }],
   },
@@ -187,12 +196,12 @@ const editCases = [
     edits: [{ byte: 3, deleteBytes: 0, insert: "b" }],
   },
   {
-    name: "close quotation and expose attributes",
+    name: "closing a quotation moves the first attribute into the pattern",
     source: '"a b text',
     edits: [{ byte: 4, deleteBytes: 0, insert: '"' }],
   },
   {
-    name: "reopen quotation and absorb attributes",
+    name: "removing the closing quote exposes a second attribute",
     source: '"a b" text',
     edits: [{ byte: 4, deleteBytes: 1, insert: "" }],
   },
@@ -207,9 +216,33 @@ const editCases = [
     edits: [{ byte: 2, deleteBytes: 3, insert: "052" }],
   },
   {
-    name: "complete macro marker",
+    name: "complete a set containing the letters of a macro marker",
     source: "[attr name -text",
     edits: [{ byte: 5, deleteBytes: 0, insert: "]" }],
+  },
+  {
+    name: "adding and removing a name switches between a set and a macro",
+    source: "[attr] q",
+    edits: [
+      { byte: 6, deleteBytes: 0, insert: "a" },
+      { byte: 6, deleteBytes: 1, insert: "" },
+    ],
+  },
+  {
+    name: "a late invalid escape cancels quoting across whitespace",
+    source: '"a b\\t"q',
+    edits: [
+      { byte: 5, deleteBytes: 1, insert: "q" },
+      { byte: 5, deleteBytes: 1, insert: "t" },
+    ],
+  },
+  {
+    name: "an encoded separator moves the rest of the macro name into the ignored suffix",
+    source: '"[attr]a\\141b"q',
+    edits: [
+      { byte: 9, deleteBytes: 3, insert: "040" },
+      { byte: 9, deleteBytes: 3, insert: "141" },
+    ],
   },
   {
     name: "fill an empty attribute name",

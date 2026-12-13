@@ -7,27 +7,36 @@ import {
   parse,
 } from "./support/parser.js";
 
-for (const { owner, prefix, before } of [
-  { owner: "pattern", prefix: '"\\\\\\', before: [["quote_open", '"']] },
+for (const { prefix, expected } of [
   {
-    owner: "macro name",
+    prefix: '"\\\\\\',
+    expected: [
+      ["glob_literal", '"'],
+      ["escape", "\\\\"],
+    ],
+  },
+  {
     prefix: '"[attr]a\\',
-    before: [
-      ["quote_open", '"'],
-      ["macro_marker", "[attr]"],
-      ["name_text", "a"],
+    expected: [
+      ["glob_literal", '"'],
+      ["set_open", "["],
+      ["set_text", "attr"],
+      ["set_close", "]"],
+      ["glob_literal", "a"],
     ],
   },
 ]) {
-  test(`gitattributes: backslashes before a decode failure in a ${owner} are held without an escape`, () => {
+  test(`gitattributes: a decode failure after ${prefix} prevents C quoting without adding an escape issue`, () => {
+    const invalid = Buffer.from([255, 254]);
     const source = Buffer.concat([
       Buffer.from(prefix),
-      Buffer.from([255, 254, 34]),
+      invalid,
+      Buffer.from('"'),
     ]);
     assert.deepEqual(leaves(source, parse(source)), [
-      ...before,
-      ["invalid_encoding", Buffer.from([255, 254]).toString()],
-      ["quote_close", '"'],
+      ...expected,
+      ["invalid_encoding", invalid.toString()],
+      ["glob_literal", '"'],
     ]);
   });
 }
@@ -82,9 +91,9 @@ const largeInputCases = [
     0,
   ],
   [
-    "many incomplete quoted lines",
+    "many unclosed quotes are ordinary globs",
     '"a\\12\n'.repeat(largeInputCounts.incompleteQuotedLines),
-    2 * largeInputCounts.incompleteQuotedLines,
+    0,
   ],
   [
     "many mixed named item prefixes",
@@ -102,60 +111,23 @@ for (const [name, source, expectedIssues] of largeInputCases)
     assert.equal(issues(parse(source)).length, expectedIssues);
   });
 
-for (const { name, source, suffix, before, after } of [
-  {
-    name: "LF completes the CR of a quoted macro name",
-    source: '"[attr]a@$\r',
-    suffix: "\n",
-    before: [
-      ["invalid_syntax", "invalid_name_character", 8, 10],
-      ["incomplete_syntax", "invalid_name_character", 10, 11],
-      ["incomplete_syntax", "missing_quote_close", 11, 11],
-    ],
-    after: [
-      ["invalid_syntax", "invalid_name_character", 8, 10],
-      ["invalid_syntax", "missing_quote_close", 10, 10],
-    ],
-  },
-  {
-    name: "a closing quote fixes the CR of a macro name as invalid",
-    source: '"[attr]a$\r',
-    suffix: '"',
-    before: [
-      ["invalid_syntax", "invalid_name_character", 8, 9],
-      ["incomplete_syntax", "invalid_name_character", 9, 10],
-      ["incomplete_syntax", "missing_quote_close", 10, 10],
-    ],
-    after: [["invalid_syntax", "invalid_name_character", 8, 10]],
-  },
-  {
-    name: "LF ends a quoted escape without repairing it",
-    source: '"a\\\r',
-    suffix: "\n",
-    before: [
-      ["invalid_syntax", "invalid_quoted_escape", 2, 4],
-      ["incomplete_syntax", "missing_quote_close", 4, 4],
-    ],
-    after: [
-      ["invalid_syntax", "incomplete_quoted_escape", 2, 3],
-      ["invalid_syntax", "missing_quote_close", 3, 3],
-    ],
-  },
-]) {
-  test(`gitattributes: ${name} and deleting it restores the EOF issues`, () => {
-    const original = parse(source);
-    assert.deepEqual(issues(original), before);
-    const byte = Buffer.byteLength(source);
-    const edits = [{ byte, deleteBytes: 0, insert: suffix }];
-    const appended = parse(source, edits);
-    assert.deepEqual(issues(appended), after);
-    assert.deepEqual(appended, parse(source + suffix));
-    edits.push({ byte, deleteBytes: Buffer.byteLength(suffix), insert: "" });
-    const restored = parse(source, edits);
-    assert.deepEqual(issues(restored), before);
-    assert.deepEqual(restored, original);
-  });
-}
+test("gitattributes: closing a macro quote turns a trailing CR into a name boundary", () => {
+  const source = '"[attr]a$\r';
+  const original = parse(source);
+  assert.deepEqual(issues(original), []);
+  const edits = [{ byte: 10, deleteBytes: 0, insert: '"' }];
+  const completed = `${source}"`;
+  const closed = assertIncrementalEqualsFresh(source, edits, completed);
+  assert.deepEqual(issues(closed), [
+    ["invalid_syntax", "invalid_name_character", 8, 9],
+  ]);
+  assert.deepEqual(leaves(completed, closed).slice(-2), [
+    ["ignored_text", "\r"],
+    ["quote_close", '"'],
+  ]);
+  edits.push({ byte: 10, deleteBytes: 1, insert: "" });
+  assert.deepEqual(parse(source, edits), original);
+});
 
 test("gitattributes: a normal name character splits and rejoins an invalid run", () => {
   const source = "* a@@b";
