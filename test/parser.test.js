@@ -1,52 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { issues, leaves, owners } from "./support/cst.js";
+import { issues, leaves } from "./support/cst.js";
 import {
   applyEdits,
   assertIncrementalEqualsFresh,
   parse,
 } from "./support/parser.js";
-
-const encodingCases = [
-  [
-    "consecutive decode failures after glob escape",
-    Buffer.from([92, 255, 254, 128, 98]),
-    [["invalid_syntax", "invalid_encoding", 1, 4]],
-    ["pattern"],
-  ],
-  [
-    "consecutive decode failures after C escape prefix",
-    Buffer.from([34, 92, 255, 254, 128, 98, 34]),
-    [["invalid_syntax", "invalid_encoding", 2, 5]],
-    ["pattern"],
-  ],
-  [
-    "consecutive decode failures stay inside the character set",
-    Buffer.from([91, 97, 255, 254, 128, 93]),
-    [["invalid_syntax", "invalid_encoding", 2, 5]],
-    ["character_set"],
-  ],
-  [
-    "consecutive decode failures after a glob escape and a C escape prefix",
-    Buffer.from([34, 92, 92, 92, 255, 254, 128, 34]),
-    [["invalid_syntax", "invalid_encoding", 4, 7]],
-    ["pattern"],
-  ],
-  [
-    "consecutive decode failures stop before a character class delimiter",
-    Buffer.from([91, 91, 58, 100, 255, 254, 128, 58, 93, 93]),
-    [["invalid_syntax", "invalid_encoding", 4, 7]],
-    ["character_class"],
-  ],
-];
-for (const [name, source, expected, expectedOwners] of encodingCases)
-  test(`gitattributes: ${name}`, () => {
-    const tree = parse(source);
-    assert.deepEqual(issues(tree), expected);
-    assert.deepEqual(owners(tree), expectedOwners);
-    for (const node of tree.filter(({ kind }) => kind === "syntax_issue"))
-      assert.equal(node.field, "issue");
-  });
 
 for (const { owner, prefix, before } of [
   { owner: "pattern", prefix: '"\\\\\\', before: [["quote_open", '"']] },

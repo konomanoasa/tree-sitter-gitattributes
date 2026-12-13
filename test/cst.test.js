@@ -4,8 +4,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { root } from "../scripts/tree-sitter.js";
 import nodeTypes from "../src/node-types.json" with { type: "json" };
-import { issues, leaves, owners, parseCst } from "./support/cst.js";
+import { issues, leaves, parseCst } from "./support/cst.js";
 import { parse } from "./support/parser.js";
+
+function owners(nodes) {
+  return nodes
+    .filter(({ kind }) => kind === "syntax_issue")
+    .map(({ parent }) => nodes[parent].kind);
+}
 
 function parseCorpus(text) {
   const sections = text.split("==================\n");
@@ -159,6 +165,36 @@ const encodingCases = [
     [["invalid_syntax", "invalid_encoding", 5, 8]],
     ["attribute_value"],
   ],
+  [
+    "consecutive decode failures after glob escape",
+    Buffer.from([92, 255, 254, 128, 98]),
+    [["invalid_syntax", "invalid_encoding", 1, 4]],
+    ["pattern"],
+  ],
+  [
+    "consecutive decode failures after C escape prefix",
+    Buffer.from([34, 92, 255, 254, 128, 98, 34]),
+    [["invalid_syntax", "invalid_encoding", 2, 5]],
+    ["pattern"],
+  ],
+  [
+    "consecutive decode failures stay inside the character set",
+    Buffer.from([91, 97, 255, 254, 128, 93]),
+    [["invalid_syntax", "invalid_encoding", 2, 5]],
+    ["character_set"],
+  ],
+  [
+    "consecutive decode failures after a glob escape and a C escape prefix",
+    Buffer.from([34, 92, 92, 92, 255, 254, 128, 34]),
+    [["invalid_syntax", "invalid_encoding", 4, 7]],
+    ["pattern"],
+  ],
+  [
+    "consecutive decode failures stop before a character class delimiter",
+    Buffer.from([91, 91, 58, 100, 255, 254, 128, 58, 93, 93]),
+    [["invalid_syntax", "invalid_encoding", 4, 7]],
+    ["character_class"],
+  ],
 ];
 for (const [name, source, expected, expectedOwners] of encodingCases)
   test(`gitattributes: ${name}`, () => {
@@ -169,20 +205,11 @@ for (const [name, source, expected, expectedOwners] of encodingCases)
       assert.equal(node.field, "issue");
   });
 
-const largeInputCounts = {
-  lines: 10_000,
-};
-const largeInputCases = [
-  [
-    "many independent lines",
-    "**/node_modules/ -text\n".repeat(largeInputCounts.lines),
-    0,
-  ],
-];
-for (const [name, source, expectedIssues] of largeInputCases)
-  test(`gitattributes: large input: ${name}`, () => {
-    assert.equal(issues(parse(source)).length, expectedIssues);
-  });
+test("gitattributes: ten thousand independent attribute lines parse without issues", () => {
+  const lineCount = 10_000;
+  const source = "**/node_modules/ -text\n".repeat(lineCount);
+  assert.deepEqual(issues(parse(source)), []);
+});
 
 test("gitattributes: CST helpers preserve fields, anonymous nodes and UTF-8 ranges across CRLF", () => {
   const source = "é0123456789\r\n[[:x:]] a=b";

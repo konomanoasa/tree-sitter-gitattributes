@@ -99,12 +99,4 @@ function assertIncrementalEqualsFresh(initial, edits, source) {
   return incremental;
 }
 
-// Replay edit prefixes because the CLI returns only the final CST.
-function assertEditHistory({ source, edits }) {
-  for (let count = 1; count <= edits.length; count++) {
-    const history = edits.slice(0, count);
-    assertIncrementalEqualsFresh(source, history, applyEdits(source, history));
-  }
-}
-
-export { applyEdits, assertEditHistory, assertIncrementalEqualsFresh, parse };
+export { applyEdits, assertIncrementalEqualsFresh, parse };
