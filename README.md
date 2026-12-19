@@ -6,7 +6,7 @@
 [![PyPI](https://img.shields.io/pypi/v/konomanoasa-tree-sitter-gitattributes)](https://pypi.org/project/konomanoasa-tree-sitter-gitattributes/)
 
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for
-Git attributes files 2.56.1.
+Git 2.56.1 attributes files.
 
 ## Installation
 
