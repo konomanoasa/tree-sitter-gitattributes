@@ -375,6 +375,17 @@ finalCaptureCases.push(
     ],
   },
   {
+    name: "octal escape before a decoded wildcard",
+    source: String.raw`"\141\052"`,
+    captures: [
+      [0, 1, "punctuation.delimiter"],
+      [1, 2, "string.escape"],
+      [2, 5, "string.escape"],
+      [5, 9, "character.special"],
+      [9, 10, "punctuation.delimiter"],
+    ],
+  },
+  {
     name: "quoted wildcard uses its CST classification",
     source: String.raw`"\052.c" text`,
     captures: [

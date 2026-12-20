@@ -116,7 +116,8 @@ x\a**/b
 0:0 - 0:7       pattern: pattern
 0:0 - 0:1         glob_literal `x`
 0:1 - 0:3         escape `\\a`
-0:3 - 0:5         wildcard `**`
+0:3 - 0:4         wildcard `*`
+0:4 - 0:5         wildcard `*`
 0:5 - 0:6         path_separator `/`
 0:6 - 0:7         glob_literal `b`
 
@@ -132,7 +133,8 @@ x/**\a/b
 0:0 - 0:8       pattern: pattern
 0:0 - 0:1         glob_literal `x`
 0:1 - 0:2         path_separator `/`
-0:2 - 0:4         wildcard `**`
+0:2 - 0:3         wildcard `*`
+0:3 - 0:4         wildcard `*`
 0:4 - 0:6         escape `\\a`
 0:6 - 0:7         path_separator `/`
 0:7 - 0:8         glob_literal `b`
@@ -149,7 +151,8 @@ x/**\\/b
 0:0 - 0:8       pattern: pattern
 0:0 - 0:1         glob_literal `x`
 0:1 - 0:2         path_separator `/`
-0:2 - 0:4         wildcard `**`
+0:2 - 0:3         wildcard `*`
+0:3 - 0:4         wildcard `*`
 0:4 - 0:6         escape `\\\\`
 0:6 - 0:7         path_separator `/`
 0:7 - 0:8         glob_literal `b`
@@ -184,7 +187,8 @@ Slash inside a set does not start a component
 0:0 - 0:1           opening: set_open `[`
 0:1 - 0:3           escape `\\/`
 0:3 - 0:4           closing: set_close `]`
-0:4 - 0:6         wildcard `**`
+0:4 - 0:5         wildcard `*`
+0:5 - 0:6         wildcard `*`
 0:6 - 0:7         path_separator `/`
 0:7 - 0:8         glob_literal `b`
 
@@ -329,7 +333,8 @@ Standalone double asterisk is ordinary
 0:0 - 0:2   document
 0:0 - 0:2     attribute_rule
 0:0 - 0:2       pattern: pattern
-0:0 - 0:2         wildcard `**`
+0:0 - 0:1         wildcard `*`
+0:1 - 0:2         wildcard `*`
 
 ==================
 Long asterisk run before slash is recursive
@@ -403,7 +408,8 @@ a**/
 0:0 - 0:4     attribute_rule
 0:0 - 0:4       pattern: pattern
 0:0 - 0:1         glob_literal `a`
-0:1 - 0:3         wildcard `**`
+0:1 - 0:2         wildcard `*`
+0:2 - 0:3         wildcard `*`
 0:3 - 0:4         path_separator `/`
 
 ==================

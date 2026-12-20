@@ -640,6 +640,32 @@
     }
   },
   {
+    "type": "quoted_escape",
+    "named": true,
+    "fields": {
+      "digits": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "octal_digits",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": false,
+      "types": [
+        {
+          "type": "escape_marker",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "syntax_issue",
     "named": true,
     "fields": {},
@@ -691,6 +717,10 @@
     "named": true
   },
   {
+    "type": "escape_marker",
+    "named": true
+  },
+  {
     "type": "glob_literal",
     "named": true
   },
@@ -731,6 +761,10 @@
     "named": true
   },
   {
+    "type": "octal_digits",
+    "named": true
+  },
+  {
     "type": "path_separator",
     "named": true
   },
@@ -740,10 +774,6 @@
   },
   {
     "type": "quote_open",
-    "named": true
-  },
-  {
-    "type": "quoted_escape",
     "named": true
   },
   {

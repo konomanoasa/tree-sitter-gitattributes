@@ -52,8 +52,9 @@ init_mock_lexer(struct MockLexer *mock, const int32_t *input, size_t length) {
   };
 }
 
-#include "../src/parser.c"
 #include "../src/scanner.c"
+#include "../src/parser.c"
+#undef TOKEN_COUNT
 
 struct TokenCase {
   enum Token token;
@@ -98,7 +99,7 @@ static Scanner scan_restored_tokens(
   Scanner scanner = {0};
   for (size_t index = 0; index < case_count; index += 1) {
     const struct TokenCase *expected = &cases[index];
-    bool valid_symbols[ERROR_SENTINEL + 1] = {false};
+    bool valid_symbols[TOKEN_COUNT] = {false};
     valid_symbols[expected->token] = true;
     struct MockLexer mock;
     init_mock_lexer(&mock, input + expected->start, length - expected->start);
@@ -184,7 +185,7 @@ static void test_lifecycle_and_serialization_round_trip(void) {
 static void test_disabled_and_recovery_scans_preserve_state(void) {
   const int32_t input[] = {'a', '=', 'b'};
   for (unsigned recovery = 0; recovery <= 1; recovery += 1) {
-    bool valid_symbols[ERROR_SENTINEL + 1] = {false};
+    bool valid_symbols[TOKEN_COUNT] = {false};
     for (unsigned symbol = 0; symbol <= ERROR_SENTINEL; symbol += 1) {
       valid_symbols[symbol] = recovery != 0;
     }
@@ -280,7 +281,7 @@ static void test_absent_scanner_is_safe(void) {
     tree_sitter_gitattributes_external_scanner_serialize(NULL, buffer) == 0
   );
   tree_sitter_gitattributes_external_scanner_deserialize(NULL, NULL, 0);
-  bool valid[ERROR_SENTINEL + 1] = {false};
+  bool valid[TOKEN_COUNT] = {false};
   valid[LINE_START] = true;
   struct MockLexer mock;
   init_mock_lexer(&mock, NULL, 0);
@@ -329,7 +330,62 @@ static void test_blank_line_state_is_retained_until_line_ending(void) {
   assert(memcmp(&scanner, &cleared, sizeof(scanner)) == 0);
 }
 
+static void test_members_and_nonrecursive_stars(void) {
+  const int32_t input[] = {'[', 'a', 'b', ']', '*', '*', '*'};
+  const struct TokenCase cases[] = {
+    {LINE_START, 0, 0},
+    {RULE_START, 0, 0},
+    {GLOB_START, 0, 0},
+    {SET_OPEN, 0, 1},
+    {SET_ITEM_START, 1, 1},
+    {SET_TEXT, 1, 2},
+    {SET_ITEM_START, 2, 2},
+    {SET_TEXT, 2, 3},
+    {SET_CLOSE, 3, 4},
+    {GLOB_START, 4, 4},
+    {WILDCARD, 4, 5},
+    {GLOB_START, 5, 5},
+    {WILDCARD, 5, 6},
+    {GLOB_START, 6, 6},
+    {WILDCARD, 6, 7},
+    {PATTERN_END, 7, 7},
+    {END_OF_FILE, 7, 7},
+  };
+  scan_restored_tokens(
+    input,
+    sizeof(input) / sizeof(input[0]),
+    cases,
+    sizeof(cases) / sizeof(cases[0])
+  );
+}
+
+static void test_quoted_octal_and_encoded_wildcard(void) {
+  const int32_t input[] = {'"', '\\', '1', '4', '1', '\\', '0', '5', '2', '"'};
+  const struct TokenCase cases[] = {
+    {LINE_START, 0, 0},
+    {RULE_START, 0, 0},
+    {QUOTE_OPEN, 0, 1},
+    {GLOB_START, 1, 1},
+    {OCTAL_START, 1, 1},
+    {ESCAPE_MARKER, 1, 2},
+    {OCTAL_DIGITS, 2, 5},
+    {GLOB_START, 5, 5},
+    {WILDCARD, 5, 9},
+    {QUOTE_CLOSE, 9, 10},
+    {PATTERN_END, 10, 10},
+    {END_OF_FILE, 10, 10},
+  };
+  scan_restored_tokens(
+    input,
+    sizeof(input) / sizeof(input[0]),
+    cases,
+    sizeof(cases) / sizeof(cases[0])
+  );
+}
+
 int main(void) {
+  test_quoted_octal_and_encoded_wildcard();
+  test_members_and_nonrecursive_stars();
   test_line_end_discards_state_after_unquoted_set_recovery();
   test_blank_line_state_is_retained_until_line_ending();
   test_absent_scanner_is_safe();

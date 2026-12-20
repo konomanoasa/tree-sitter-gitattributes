@@ -336,7 +336,7 @@
                     "type": "ALIAS",
                     "content": {
                       "type": "SYMBOL",
-                      "name": "_macro_space_escape"
+                      "name": "macro_space_escape"
                     },
                     "named": true,
                     "value": "quoted_escape"
@@ -534,6 +534,96 @@
             },
             {
               "type": "BLANK"
+            }
+          ]
+        }
+      ]
+    },
+    "quoted_escape": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_quoted_escape"
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_octal_start"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "escape_marker"
+            },
+            {
+              "type": "FIELD",
+              "name": "digits",
+              "content": {
+                "type": "SYMBOL",
+                "name": "octal_digits"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "macro_space_escape": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_macro_space_escape"
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_macro_space_octal"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "escape_marker"
+            },
+            {
+              "type": "FIELD",
+              "name": "digits",
+              "content": {
+                "type": "SYMBOL",
+                "name": "octal_digits"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "invalid_name_escape": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_invalid_name_escape"
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_invalid_name_octal"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "escape_marker"
+            },
+            {
+              "type": "FIELD",
+              "name": "digits",
+              "content": {
+                "type": "SYMBOL",
+                "name": "octal_digits"
+              }
             }
           ]
         }
@@ -1268,7 +1358,7 @@
       "type": "ALIAS",
       "content": {
         "type": "SYMBOL",
-        "name": "_invalid_name_escape"
+        "name": "invalid_name_escape"
       },
       "named": true,
       "value": "quoted_escape"
@@ -1371,6 +1461,14 @@
     },
     {
       "type": "SYMBOL",
+      "name": "_macro_space_octal"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_invalid_name_octal"
+    },
+    {
+      "type": "SYMBOL",
       "name": "unset_marker"
     },
     {
@@ -1423,7 +1521,19 @@
     },
     {
       "type": "SYMBOL",
-      "name": "quoted_escape"
+      "name": "_quoted_escape"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_octal_start"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "escape_marker"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "octal_digits"
     },
     {
       "type": "SYMBOL",

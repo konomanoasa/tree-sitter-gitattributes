@@ -20,9 +20,7 @@ const issueKinds = [
 
 const issueRules = Object.fromEntries(
   issueKinds.flatMap(([token, outcome, reason, child]) => [
-    ...(child
-      ? [[`_${token}_reason`, ($) => alias($[`_${token}`], $[child])]]
-      : []),
+    ...(child ? [[`_${token}_reason`, ($) => alias($[token], $[child])]] : []),
     [
       `_${token}_outcome`,
       ($) => alias($[child ? `_${token}_reason` : `_${token}`], $[reason]),
@@ -39,6 +37,13 @@ const attributeName = ($) =>
   choice(field("name", $.attribute_name), missing($, "attribute_name"));
 const globIssues = ($) =>
   issues($, "invalid_encoding", "ended_escape", "incomplete_escape");
+
+function quotedEscape($, simple, octal) {
+  return choice(
+    simple,
+    seq(octal, $.escape_marker, field("digits", $.octal_digits)),
+  );
+}
 
 export default grammar({
   name: "gitattributes",
@@ -60,6 +65,8 @@ export default grammar({
     $.ignored_text,
     $.macro_marker,
     $._macro_space_escape,
+    $._macro_space_octal,
+    $._invalid_name_octal,
     $.unset_marker,
     $.unspecified_marker,
     $.assignment_operator,
@@ -73,7 +80,10 @@ export default grammar({
     $.single_character,
     $.path_separator,
     $.escape,
-    $.quoted_escape,
+    $._quoted_escape,
+    $._octal_start,
+    $.escape_marker,
+    $.octal_digits,
     $._escape_prefix,
     $.set_open,
     $.set_negation,
@@ -134,7 +144,7 @@ export default grammar({
           field("opening", $.quote_open),
           field("marker", $.macro_marker),
           repeat(
-            choice($._layout, alias($._macro_space_escape, $.quoted_escape)),
+            choice($._layout, alias($.macro_space_escape, $.quoted_escape)),
           ),
           attributeName($),
           optional($.ignored_suffix),
@@ -155,6 +165,11 @@ export default grammar({
           ),
         ),
       ),
+    quoted_escape: ($) => quotedEscape($, $._quoted_escape, $._octal_start),
+    macro_space_escape: ($) =>
+      quotedEscape($, $._macro_space_escape, $._macro_space_octal),
+    invalid_name_escape: ($) =>
+      quotedEscape($, $._invalid_name_escape, $._invalid_name_octal),
     attribute_name: ($) =>
       repeat1(
         choice(

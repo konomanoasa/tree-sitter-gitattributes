@@ -18,7 +18,10 @@
 
 [
   (escape)
-  (quoted_escape)
+  (quoted_escape
+    !digits)
+  (escape_marker)
+  (octal_digits)
 ] @string.escape
 
 [
