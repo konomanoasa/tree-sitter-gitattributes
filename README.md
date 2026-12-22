@@ -1,12 +1,13 @@
 # tree-sitter-gitattributes
 
 [![CI](https://github.com/konomanoasa/tree-sitter-gitattributes/actions/workflows/ci.yaml/badge.svg)](https://github.com/konomanoasa/tree-sitter-gitattributes/actions/workflows/ci.yaml)
-[![crates.io](https://img.shields.io/crates/v/konomanoasa-tree-sitter-gitattributes)](https://crates.io/crates/konomanoasa-tree-sitter-gitattributes)
-[![npm](https://img.shields.io/npm/v/@konomanoasa/tree-sitter-gitattributes)](https://www.npmjs.com/package/@konomanoasa/tree-sitter-gitattributes)
-[![PyPI](https://img.shields.io/pypi/v/konomanoasa-tree-sitter-gitattributes)](https://pypi.org/project/konomanoasa-tree-sitter-gitattributes/)
+[![crates.io](https://img.shields.io/crates/v/konomanoasa-tree-sitter-gitattributes?color=ea7233)](https://crates.io/crates/konomanoasa-tree-sitter-gitattributes)
+[![Go](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fpkg.go.dev%2Fv1%2Fmodule%2Fgithub.com%2Fkonomanoasa%2Ftree-sitter-gitattributes&query=%24.version&label=go&color=ea7233)](https://pkg.go.dev/github.com/konomanoasa/tree-sitter-gitattributes/bindings/go)
+[![npm](https://img.shields.io/npm/v/@konomanoasa/tree-sitter-gitattributes?color=ea7233)](https://www.npmjs.com/package/@konomanoasa/tree-sitter-gitattributes)
+[![PyPI](https://img.shields.io/pypi/v/konomanoasa-tree-sitter-gitattributes?color=ea7233)](https://pypi.org/project/konomanoasa-tree-sitter-gitattributes/)
 
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for
-Git 2.56.1 attributes files.
+Git 2.98.0 attributes files.
 
 ## Installation
 
@@ -23,8 +24,8 @@ npm test
 
 ## Specifications
 
-- [Git 2.56.1 gitattributes manual](https://git-scm.com/docs/gitattributes/2.56.1)
-- [Git 2.56.1 gitignore manual](https://git-scm.com/docs/gitignore/2.56.1)
+- [Git 2.98.0 gitattributes manual](https://git-scm.com/docs/gitattributes/2.98.0)
+- [Git 2.98.0 gitignore manual](https://git-scm.com/docs/gitignore/2.98.0)
 
 ## License
 
