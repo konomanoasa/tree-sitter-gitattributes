@@ -1,5 +1,5 @@
 NAME := tree-sitter-gitattributes
-VERSION := 0.11.0
+VERSION := 0.11.1
 DESCRIPTION := Tree-sitter grammar for gitattributes.
 HOMEPAGE_URL := https://github.com/konomanoasa/tree-sitter-gitattributes
 
