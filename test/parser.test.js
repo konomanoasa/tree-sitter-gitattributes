@@ -132,6 +132,83 @@ test("gitattributes: closing a macro quote turns a trailing CR into a name bound
   assert.deepEqual(parse(source, edits), original);
 });
 
+for (const { name, source, closing, open, closed } of [
+  {
+    name: "a decoded name character",
+    source: '"[attr] \\141',
+    closing: '"',
+    open: [["incomplete_syntax", "invalid_name_character", 8, 9]],
+    closed: [],
+  },
+  {
+    name: "a decoded byte outside names",
+    source: '"[attr] \\303',
+    closing: '"',
+    open: [["invalid_syntax", "invalid_name_character", 8, 9]],
+    closed: [["invalid_syntax", "invalid_name_character", 8, 12]],
+  },
+  {
+    name: "an escaped backslash",
+    source: '"[attr] \\\\',
+    closing: '"',
+    open: [["invalid_syntax", "invalid_name_character", 8, 10]],
+    closed: [["invalid_syntax", "invalid_name_character", 8, 10]],
+  },
+  {
+    name: "an encoded space before an encoded hyphen",
+    source: '"[attr] \\040\\055',
+    closing: '"',
+    open: [
+      ["incomplete_syntax", "invalid_name_character", 8, 9],
+      ["invalid_syntax", "invalid_name_character", 12, 13],
+    ],
+    closed: [["invalid_syntax", "invalid_name_character", 12, 16]],
+  },
+  {
+    name: "a prefix of an encoded letter",
+    source: '"[attr] \\1',
+    closing: '01"',
+    open: [["incomplete_syntax", "invalid_name_character", 8, 9]],
+    closed: [],
+  },
+  {
+    name: "a prefix of encoded bytes outside names",
+    source: '"[attr] \\2',
+    closing: '00"',
+    open: [["invalid_syntax", "invalid_name_character", 8, 9]],
+    closed: [["invalid_syntax", "invalid_name_character", 8, 12]],
+  },
+  {
+    name: "an encoded tab after a macro name",
+    source: '"[attr] a\\tb$',
+    closing: '"',
+    open: [
+      ["incomplete_syntax", "invalid_name_character", 9, 10],
+      ["incomplete_syntax", "invalid_name_character", 12, 13],
+    ],
+    closed: [],
+  },
+  {
+    name: "a hyphen after an unset marker",
+    source: '"[attr] --',
+    closing: '"',
+    open: [["incomplete_syntax", "invalid_name_character", 9, 10]],
+    closed: [["invalid_syntax", "invalid_name_character", 8, 9]],
+  },
+  {
+    name: "an unset marker without a name",
+    source: '"[attr] - ',
+    closing: '"',
+    open: [["invalid_syntax", "missing_attribute_name", 9, 9]],
+    closed: [["invalid_syntax", "invalid_name_character", 8, 9]],
+  },
+]) {
+  test(`gitattributes: only issues that closing the quote resolves are incomplete in ${name}`, () => {
+    assert.deepEqual(issues(parse(source)), open);
+    assert.deepEqual(issues(parse(source + closing)), closed);
+  });
+}
+
 test("gitattributes: a normal name character splits and rejoins an invalid run", () => {
   const source = "* a@@b";
   const edits = [{ byte: 4, deleteBytes: 0, insert: "x" }];

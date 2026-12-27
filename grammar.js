@@ -10,6 +10,7 @@ const issueKinds = [
   ["incomplete_escape", "incomplete_syntax", "incomplete_escape"],
   ...missingKinds("attribute_name"),
   ["invalid_name_character", "invalid_syntax", "invalid_name_character"],
+  ["incomplete_name_character", "incomplete_syntax", "invalid_name_character"],
   [
     "invalid_name_escape",
     "invalid_syntax",
@@ -179,6 +180,7 @@ export default grammar({
             $,
             "invalid_encoding",
             "invalid_name_character",
+            "incomplete_name_character",
             "invalid_name_escape",
           ),
         ),

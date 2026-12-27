@@ -713,6 +713,29 @@ Quoted class name and delimiters
 0:33 - 0:34         closing: quote_close `\"`
 
 ==================
+Adjacent simple escapes in a class name are separate names
+:cst
+==================
+"[[:\t\t:]]"
+---
+
+0:0  - 0:12   document
+0:0  - 0:12     attribute_rule
+0:0  - 0:12       pattern: pattern
+0:0  - 0:1          opening: quote_open `\"`
+0:1  - 0:11         character_set
+0:1  - 0:2            opening: set_open `[`
+0:2  - 0:10           character_class
+0:2  - 0:3              "["
+0:3  - 0:4              ":"
+0:4  - 0:6              name: quoted_escape `\\t`
+0:6  - 0:8              name: quoted_escape `\\t`
+0:8  - 0:9              ":"
+0:9  - 0:10             "]"
+0:10 - 0:11           closing: set_close `]`
+0:11 - 0:12         closing: quote_close `\"`
+
+==================
 Class delimiters
 :cst
 ==================

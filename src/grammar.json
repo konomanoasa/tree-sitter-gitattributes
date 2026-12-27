@@ -675,6 +675,19 @@
               "type": "ALIAS",
               "content": {
                 "type": "SYMBOL",
+                "name": "_incomplete_name_character_issue"
+              },
+              "named": true,
+              "value": "syntax_issue"
+            }
+          },
+          {
+            "type": "FIELD",
+            "name": "issue",
+            "content": {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
                 "name": "_invalid_name_escape_issue"
               },
               "named": true,
@@ -1354,6 +1367,24 @@
       "named": true,
       "value": "invalid_syntax"
     },
+    "_incomplete_name_character_outcome": {
+      "type": "ALIAS",
+      "content": {
+        "type": "SYMBOL",
+        "name": "_incomplete_name_character"
+      },
+      "named": true,
+      "value": "invalid_name_character"
+    },
+    "_incomplete_name_character_issue": {
+      "type": "ALIAS",
+      "content": {
+        "type": "SYMBOL",
+        "name": "_incomplete_name_character_outcome"
+      },
+      "named": true,
+      "value": "incomplete_syntax"
+    },
     "_invalid_name_escape_reason": {
       "type": "ALIAS",
       "content": {
@@ -1618,6 +1649,10 @@
     {
       "type": "SYMBOL",
       "name": "_invalid_name_character"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_incomplete_name_character"
     },
     {
       "type": "SYMBOL",
