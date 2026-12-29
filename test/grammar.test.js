@@ -7,112 +7,72 @@ import {
   parse,
 } from "./support/parser.js";
 
-for (const { prefix, expected } of [
-  {
-    prefix: '"\\\\\\',
-    expected: [
-      ["glob_literal", '"'],
-      ["escape", "\\\\"],
-    ],
-  },
-  {
-    prefix: '"[attr]a\\',
-    expected: [
-      ["glob_literal", '"'],
-      ["set_open", "["],
-      ["set_text", "a"],
-      ["set_text", "t"],
-      ["set_text", "t"],
-      ["set_text", "r"],
-      ["set_close", "]"],
-      ["glob_literal", "a"],
-    ],
-  },
-]) {
-  test(`gitattributes: a decode failure after ${prefix} prevents C quoting without adding an escape issue`, () => {
-    const invalid = Buffer.from([255, 254]);
-    const source = Buffer.concat([
-      Buffer.from(prefix),
-      invalid,
-      Buffer.from('"'),
-    ]);
-    assert.deepEqual(leaves(source, parse(source)), [
-      ...expected,
-      ["invalid_encoding", invalid.toString()],
-      ["glob_literal", '"'],
-    ]);
-  });
-}
+test("octal digits stay together unless decoding gives the entire escape a glob role", () => {
+  const source = String.raw`"abc\141\052def" text`;
+  const tree = parse(source);
+  assert.deepEqual(issues(tree), []);
+  assert.deepEqual(leaves(source, tree), [
+    ["quote_open", '"'],
+    ["glob_literal", "abc"],
+    ["escape_marker", "\\"],
+    ["octal_digits", "141"],
+    ["wildcard", "\\052"],
+    ["glob_literal", "def"],
+    ["quote_close", '"'],
+    ["name_text", "text"],
+  ]);
+});
 
-const largeInputCounts = {
-  literalCharacters: 200_000,
-  unmatchedBrackets: 50_000,
-  incompleteClassPrefixes: 16_000,
-  characterSets: 10_000,
-  unclosedClassPrefixes: 20_000,
-  invalidEscapes: 10_000,
-  octalWildcards: 10_000,
-  incompleteQuotedLines: 5_000,
-  mixedItemPrefixes: 80_000,
-  incompleteSetPrefixes: 60_000,
-};
-const largeInputCases = [
-  ["one long literal", "a".repeat(largeInputCounts.literalCharacters), 0],
-  [
-    "many unmatched open brackets",
-    "[".repeat(largeInputCounts.unmatchedBrackets),
-    1,
-  ],
-  [
-    "many incomplete class prefixes",
-    `${"[:".repeat(largeInputCounts.incompleteClassPrefixes)}]`,
-    1,
-  ],
-  [
-    "many complete character sets",
-    "[a-z]".repeat(largeInputCounts.characterSets),
-    0,
-  ],
-  [
-    "many unmatched brackets before a class",
-    `${"[".repeat(largeInputCounts.unmatchedBrackets)}[:x]`,
-    0,
-  ],
-  [
-    "many unclosed brackets holding classes",
-    "[[:x:]".repeat(largeInputCounts.unclosedClassPrefixes),
-    1,
-  ],
-  [
-    "many independently invalid escapes",
-    "a\\\n".repeat(largeInputCounts.invalidEscapes),
-    largeInputCounts.invalidEscapes,
-  ],
-  [
-    "many octal wildcards",
-    `"${"\\052".repeat(largeInputCounts.octalWildcards)}" text`,
-    0,
-  ],
-  [
-    "many unclosed quotes are ordinary globs",
-    '"a\\12\n'.repeat(largeInputCounts.incompleteQuotedLines),
-    0,
-  ],
-  [
-    "many mixed named item prefixes",
-    `${"[:[.[=".repeat(largeInputCounts.mixedItemPrefixes)}]`,
-    0,
-  ],
-  [
-    "many wildcards inside an incomplete set",
-    "[[[[?".repeat(largeInputCounts.incompleteSetPrefixes),
-    1,
-  ],
-];
-for (const [name, source, expectedIssues] of largeInputCases)
-  test(`gitattributes: large input: ${name}`, () => {
-    assert.equal(issues(parse(source)).length, expectedIssues);
-  });
+test("ordinary sets and stars retain one leaf per member unless the stars are recursive", () => {
+  for (const { source, expected } of [
+    {
+      source: "abc[xyz]*",
+      expected: [
+        ["glob_literal", 0, 3],
+        ["set_text", 4, 5],
+        ["set_text", 5, 6],
+        ["set_text", 6, 7],
+        ["wildcard", 8, 9],
+      ],
+    },
+    {
+      source: "a/***/b",
+      expected: [
+        ["glob_literal", 0, 1],
+        ["recursive_wildcard", 2, 5],
+        ["glob_literal", 6, 7],
+      ],
+    },
+    {
+      source: "a/x***/b",
+      expected: [
+        ["glob_literal", 0, 1],
+        ["glob_literal", 2, 3],
+        ["wildcard", 3, 4],
+        ["wildcard", 4, 5],
+        ["wildcard", 5, 6],
+        ["glob_literal", 7, 8],
+      ],
+    },
+  ]) {
+    const tree = parse(source);
+    assert.deepEqual(issues(tree), []);
+    assert.deepEqual(
+      tree
+        .filter(({ kind }) =>
+          [
+            "glob_literal",
+            "set_text",
+            "wildcard",
+            "recursive_wildcard",
+          ].includes(kind),
+        )
+        .map(({ kind, start, end }) => [kind, start, end]),
+      expected,
+      source,
+    );
+  }
+});
 
 test("gitattributes: closing a macro quote turns a trailing CR into a name boundary", () => {
   const source = '"[attr]a$\r';

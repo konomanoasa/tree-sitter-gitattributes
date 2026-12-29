@@ -3,7 +3,7 @@
   "grammars": [
     {
       "name": "gitattributes",
-      "title": "Gitattributes",
+      "title": "gitattributes",
       "scope": "source.gitattributes",
       "path": ".",
       "file-types": [".gitattributes"],
